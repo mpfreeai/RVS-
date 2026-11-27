@@ -1,4 +1,3 @@
-```kotlin
 pluginManagement {
     repositories {
         google()
@@ -14,27 +13,12 @@ dependencyResolutionManagement {
     }
 }
 rootProject.name = "RVS"
-include(":app")
-```
-
-#### `build.gradle.kts`
-```kotlin
-plugins {
+include(":app")plugins {
     id("com.android.application") version "8.5.2" apply false
     id("org.jetbrains.kotlin.android") version "1.9.24" apply false
-}
-```
-
-#### `gradle.properties`
-```properties
-org.gradle.jvmargs=-Xmx2048m -Dfile.encoding=UTF-8
+}org.gradle.jvmargs=-Xmx2048m -Dfile.encoding=UTF-8
 android.useAndroidX=true
-kotlin.code.style=official
-```
-
-#### `.github/workflows/build.yml`
-```yaml
-name: Build RVS APK
+kotlin.code.style=officialname: Build RVS APK
 on:
   push:
     branches: [ main ]
@@ -62,12 +46,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: RVS-debug-apk
-          path: app/build/outputs/apk/debug/app-debug.apk
-```
-
-#### `app/build.gradle.kts`
-```kotlin
-plugins {
+          path: app/build/outputs/apk/debug/app-debug.apkplugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
 }
@@ -105,17 +84,7 @@ dependencies {
     implementation("androidx.compose.ui:ui-tooling-preview")
     implementation("androidx.compose.material3:material3")
     implementation("androidx.compose.foundation:foundation")
-}
-```
-
-#### `app/proguard-rules.pro`
-```
-# খালি রাখা হয়েছে
-```
-
-#### `app/src/main/AndroidManifest.xml`
-```xml
-<?xml version="1.0" encoding="utf-8"?>
+}# খালি রাখা হয়েছে<?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.VIBRATE" />
@@ -165,12 +134,7 @@ dependencies {
             </intent-filter>
         </receiver>
     </application>
-</manifest>
-```
-
-#### `app/src/main/res/xml/accessibility_service_config.xml`
-```xml
-<?xml version="1.0" encoding="utf-8"?>
+</manifest><?xml version="1.0" encoding="utf-8"?>
 <accessibility-service xmlns:android="http://schemas.android.com/apk/res/android"
     android:description="@string/accessibility_desc"
     android:accessibilityEventTypes="typeWindowStateChanged"
@@ -178,59 +142,29 @@ dependencies {
     android:canRetrieveWindowContent="false"
     android:feedbackType="feedbackGeneric"
     android:flags="flagDefault"
-    android:notificationTimeout="100" />
-```
-
-#### `app/src/main/res/values/strings.xml`
-```xml
-<resources>
+    android:notificationTimeout="100" /><resources>
     <string name="app_name">RVS</string>
     <string name="accessibility_desc">RVS Edge Gesture - স্ক্রিনের পাশ থেকে Swipe করে সিস্টেম ভলিউম নিয়ন্ত্রণ</string>
     <string name="notification_channel">RVS Notification</string>
-</resources>
-```
-
-#### `app/src/main/res/values/themes.xml`
-```xml
-<resources>
+</resources><resources>
     <style name="Theme.RVS" parent="android:Theme.Material.NoActionBar">
         <item name="android:statusBarColor">#0B1220</item>
         <item name="android:navigationBarColor">#0B1220</item>
         <item name="android:windowBackground">#0B1220</item>
     </style>
-</resources>
-```
-
-#### `app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml`
-```xml
-<?xml version="1.0" encoding="utf-8"?>
+</resources><?xml version="1.0" encoding="utf-8"?>
 <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
     <background android:drawable="@drawable/ic_launcher_background"/>
     <foreground android:drawable="@drawable/ic_launcher_foreground"/>
-</adaptive-icon>
-```
-
-#### `app/src/main/res/mipmap-anydpi-v26/ic_launcher_round.xml`
-```xml
-<?xml version="1.0" encoding="utf-8"?>
+</adaptive-icon><?xml version="1.0" encoding="utf-8"?>
 <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
     <background android:drawable="@drawable/ic_launcher_background"/>
     <foreground android:drawable="@drawable/ic_launcher_foreground"/>
-</adaptive-icon>
-```
-
-#### `app/src/main/res/drawable/ic_launcher_background.xml`
-```xml
-<?xml version="1.0" encoding="utf-8"?>
+</adaptive-icon><?xml version="1.0" encoding="utf-8"?>
 <shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
     <gradient android:startColor="#0D47A1" android:endColor="#00E5FF" android:angle="315"/>
     <corners android:radius="24dp"/>
-</shape>
-```
-
-#### `app/src/main/res/drawable/ic_launcher_foreground.xml`
-```xml
-<vector xmlns:android="http://schemas.android.com/apk/res/android"
+</shape><vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp" android:height="108dp"
     android:viewportWidth="108" android:viewportHeight="108">
     <path android:fillColor="#FFFFFF" android:pathData="M18,52 Q54,28 86,48 L78,40 L82,58 L64,52 Z" android:strokeColor="#FFFFFF" android:strokeWidth="4" android:strokeLineCap="round"/>
@@ -241,12 +175,7 @@ dependencies {
     <path android:fillColor="#FFFFFF" android:pathData="M38,96 h6 v-8 h-6 z M44,88 h5 l4,4 -4,4 h-5 z"/>
     <path android:fillColor="#FFFFFF" android:pathData="M56,88 h5 l5,8 h-5 z M61,88 l5,8 h-5 z"/>
     <path android:fillColor="#FFFFFF" android:pathData="M72,88 h10 v3 h-7 v2 h6 v3 h-6 v2 h7 v3 h-10 z"/>
-</vector>
-```
-
-#### `app/src/main/java/com/rvs/app/SettingsRepository.kt`
-```kotlin
-package com.rvs.app
+</vector>package com.rvs.app
 import android.content.Context
 import android.content.SharedPreferences
 class SettingsRepository(context: Context) {
@@ -269,12 +198,7 @@ class SettingsRepository(context: Context) {
     var notificationEnabled: Boolean get() = prefs.getBoolean("notification_enabled", true); set(v) = prefs.edit().putBoolean("notification_enabled", v).apply()
     var paused: Boolean get() = prefs.getBoolean("paused", false); set(v) = prefs.edit().putBoolean("paused", v).apply()
     fun resetDefaults() { prefs.edit().clear().apply() }
-}
-```
-
-#### `app/src/main/java/com/rvs/app/NotificationHelper.kt`
-```kotlin
-package com.rvs.app
+}package com.rvs.app
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -316,12 +240,7 @@ object NotificationHelper {
         val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         nm.cancel(NOTIFICATION_ID)
     }
-}
-```
-
-#### `app/src/main/java/com/rvs/app/RvsActionReceiver.kt`
-```kotlin
-package com.rvs.app
+}package com.rvs.app
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -334,12 +253,7 @@ class RvsActionReceiver : BroadcastReceiver() {
             NotificationHelper.show(context)
         }
     }
-}
-```
-
-#### `app/src/main/java/com/rvs/app/BootReceiver.kt`
-```kotlin
-package com.rvs.app
+}package com.rvs.app
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -357,12 +271,7 @@ class BootReceiver : BroadcastReceiver() {
             return enabled != null && enabled.contains(expected)
         }
     }
-}
-```
-
-#### `app/src/main/java/com/rvs/app/RvsAccessibilityService.kt`
-```kotlin
-package com.rvs.app
+}package com.rvs.app
 import android.accessibilityservice.AccessibilityService
 import android.animation.ValueAnimator
 import android.content.Context
@@ -550,12 +459,7 @@ class RvsAccessibilityService : AccessibilityService() {
             animateGlow(0.6f, 150)
         }
     }
-}
-```
-
-#### `app/src/main/java/com/rvs/app/MainActivity.kt`
-```kotlin
-package com.rvs.app
+}package com.rvs.app
 import android.content.ComponentName
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -722,4 +626,3 @@ fun ToggleRow(title: String, checked: Boolean, onChange: (Boolean) -> Unit) {
         Switch(checked = checked, onCheckedChange = onChange, colors = SwitchDefaults.colors(checkedThumbColor = Color(0xFF00E5FF), checkedTrackColor = Color(0xFF2979FF)))
     }
 }
-```

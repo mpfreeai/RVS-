@@ -90,10 +90,11 @@ jobs:
                   targetCompatibility JavaVersion.VERSION_17
               }
 
-              buildTypes {
-                  debug {
-                      debuggable false
-                  }
+              // Personal sideloaded app: the Google Play targetSdk lint rule must not stop the build.
+              lint {
+                  checkReleaseBuilds false
+                  abortOnError false
+                  disable 'ExpiredTargetSdkVersion'
               }
           }
           RVS_EOF

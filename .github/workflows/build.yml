@@ -1,1395 +1,725 @@
+```kotlin
+pluginManagement {
+    repositories {
+        google()
+        mavenCentral()
+        gradlePluginPortal()
+    }
+}
+dependencyResolutionManagement {
+    repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
+    repositories {
+        google()
+        mavenCentral()
+    }
+}
+rootProject.name = "RVS"
+include(":app")
+```
+
+#### `build.gradle.kts`
+```kotlin
+plugins {
+    id("com.android.application") version "8.5.2" apply false
+    id("org.jetbrains.kotlin.android") version "1.9.24" apply false
+}
+```
+
+#### `gradle.properties`
+```properties
+org.gradle.jvmargs=-Xmx2048m -Dfile.encoding=UTF-8
+android.useAndroidX=true
+kotlin.code.style=official
+```
+
+#### `.github/workflows/build.yml`
+```yaml
 name: Build RVS APK
-
 on:
-  workflow_dispatch:
   push:
-    branches: [ main, master ]
-
-permissions:
-  contents: read
-
+    branches: [ main ]
+  workflow_dispatch:
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Set up Java
+      - uses: actions/checkout@v4
+      - name: Set up JDK 17
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
-
-      - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: '8.7'
-
-      - name: Install icon generation dependency
-        run: python3 -m pip install --user pillow
-
-      - name: Generate RVS Android project
-        shell: bash
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+      - name: Download Gradle 8.7
         run: |
-          set -euo pipefail
-
-          mkdir -p app/src/main/java/com/rvs/volume \
-            app/src/main/res/xml app/src/main/res/values \
-            app/src/main/res/drawable app/src/main/res/mipmap-anydpi-v26 \
-            app/src/main/res/drawable-nodpi
-
-          cat > settings.gradle <<'RVS_EOF'
-          pluginManagement {
-              repositories { google(); mavenCentral(); gradlePluginPortal() }
-          }
-          dependencyResolutionManagement {
-              repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
-              repositories { google(); mavenCentral() }
-          }
-          rootProject.name = 'RVS'
-          include ':app'
-          RVS_EOF
-
-          cat > build.gradle <<'RVS_EOF'
-          plugins {
-              id 'com.android.application' version '8.5.2' apply false
-          }
-          RVS_EOF
-
-          cat > app/build.gradle <<'RVS_EOF'
-          plugins {
-              id 'com.android.application'
-          }
-
-          android {
-              namespace 'com.rvs.volume'
-              compileSdk 34
-
-              defaultConfig {
-                  applicationId 'com.rvs.volume'
-                  minSdk 26
-                  targetSdk 30
-                  versionCode 2
-                  versionName '2.0'
-              }
-
-              // Fixed key: every build is signed the same way, so a new APK installs
-              // over the old one and keeps settings + the Accessibility permission.
-              signingConfigs {
-                  debug {
-                      storeFile file('rvs-debug.keystore')
-                      storePassword 'android'
-                      keyAlias 'rvsdebug'
-                      keyPassword 'android'
-                  }
-              }
-
-              compileOptions {
-                  sourceCompatibility JavaVersion.VERSION_17
-                  targetCompatibility JavaVersion.VERSION_17
-              }
-
-              // Personal sideloaded app: the Google Play targetSdk lint rule must not stop the build.
-              lint {
-                  checkReleaseBuilds false
-                  abortOnError false
-                  disable 'ExpiredTargetSdkVersion'
-              }
-          }
-          RVS_EOF
-
-          cat > app/src/main/AndroidManifest.xml <<'RVS_EOF'
-          <?xml version="1.0" encoding="utf-8"?>
-          <manifest xmlns:android="http://schemas.android.com/apk/res/android">
-              <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
-              <uses-permission android:name="android.permission.VIBRATE" />
-              <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
-              <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
-
-              <queries>
-                  <package android:name="com.miui.securitycenter" />
-                  <package android:name="com.miui.powerkeeper" />
-              </queries>
-
-              <application
-                  android:allowBackup="false"
-                  android:label="@string/app_name"
-                  android:icon="@mipmap/ic_launcher"
-                  android:roundIcon="@mipmap/ic_launcher"
-                  android:theme="@style/AppTheme">
-
-                  <activity
-                      android:name=".SettingsActivity"
-                      android:exported="true"
-                      android:screenOrientation="portrait">
-                      <intent-filter>
-                          <action android:name="android.intent.action.MAIN" />
-                          <category android:name="android.intent.category.LAUNCHER" />
-                      </intent-filter>
-                  </activity>
-
-                  <receiver
-                      android:name=".BootReceiver"
-                      android:enabled="true"
-                      android:exported="true">
-                      <intent-filter>
-                          <action android:name="android.intent.action.BOOT_COMPLETED" />
-                      </intent-filter>
-                  </receiver>
-
-                  <service
-                      android:name=".VolumeEdgeService"
-                      android:exported="true"
-                      android:label="@string/app_name"
-                      android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
-                      <intent-filter>
-                          <action android:name="android.accessibilityservice.AccessibilityService" />
-                      </intent-filter>
-                      <meta-data
-                          android:name="android.accessibilityservice"
-                          android:resource="@xml/accessibility_service_config" />
-                  </service>
-              </application>
-          </manifest>
-          RVS_EOF
-
-          cat > app/src/main/res/values/strings.xml <<'RVS_EOF'
-          <?xml version="1.0" encoding="utf-8"?>
-          <resources>
-              <string name="app_name">RVS</string>
-              <string name="service_desc">RVS edge gesture for the Android system volume panel.</string>
-          </resources>
-          RVS_EOF
-
-          cat > app/src/main/res/values/styles.xml <<'RVS_EOF'
-          <?xml version="1.0" encoding="utf-8"?>
-          <resources>
-              <style name="AppTheme" parent="@android:style/Theme.Material.NoActionBar">
-                  <item name="android:fontFamily">sans</item>
-                  <item name="android:colorAccent">#42D6D5</item>
-                  <item name="android:windowBackground">#09152D</item>
-                  <item name="android:statusBarColor">#09152D</item>
-                  <item name="android:navigationBarColor">#09152D</item>
-                  <item name="android:windowLightStatusBar">false</item>
-              </style>
-          </resources>
-          RVS_EOF
-
-          cat > app/src/main/res/xml/accessibility_service_config.xml <<'RVS_EOF'
-          <?xml version="1.0" encoding="utf-8"?>
-          <accessibility-service xmlns:android="http://schemas.android.com/apk/res/android"
-              android:accessibilityFeedbackType="feedbackGeneric"
-              android:accessibilityFlags="flagDefault"
-              android:canRetrieveWindowContent="false"
-              android:description="@string/service_desc"
-              android:notificationTimeout="100"
-              android:settingsActivity="com.rvs.volume.SettingsActivity" />
-          RVS_EOF
-
-          cat > app/src/main/res/drawable/ic_notif.xml <<'RVS_EOF'
-          <?xml version="1.0" encoding="utf-8"?>
-          <vector xmlns:android="http://schemas.android.com/apk/res/android"
-              android:width="24dp" android:height="24dp"
-              android:viewportWidth="24" android:viewportHeight="24">
-              <path android:fillColor="#FFFFFFFF"
-                  android:pathData="M3,9v6h4l5,5V4L7,9H3z" />
-              <path android:fillColor="#FFFFFFFF"
-                  android:pathData="M16.5,12c0,-1.77 -1,-3.29 -2.5,-4.03v8.05c1.5,-0.73 2.5,-2.25 2.5,-4.02z" />
-          </vector>
-          RVS_EOF
-
-          cat > app/src/main/res/drawable/ic_launcher_bg.xml <<'RVS_EOF'
-          <?xml version="1.0" encoding="utf-8"?>
-          <shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
-              <gradient android:angle="135" android:startColor="#0B3A8F" android:centerColor="#1593C9" android:endColor="#19D3D0" />
-          </shape>
-          RVS_EOF
-
-          cat > app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml <<'RVS_EOF'
-          <?xml version="1.0" encoding="utf-8"?>
-          <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
-              <background android:drawable="@drawable/ic_launcher_bg" />
-              <foreground android:drawable="@drawable/rvs_icon" />
-          </adaptive-icon>
-          RVS_EOF
-
-          cat > app/src/main/java/com/rvs/volume/P.java <<'RVS_EOF'
-          package com.rvs.volume;
-
-          import android.content.ComponentName;
-          import android.content.Context;
-          import android.content.SharedPreferences;
-          import android.provider.Settings;
-          import android.text.TextUtils;
-
-          final class P {
-              static final String FILE = "rvs_prefs";
-
-              static final String HEIGHT = "height", WIDTH = "width", POS = "pos_percent", LEFT = "left",
-                      SWIPE_LEFT = "swipe_left", SWIPE_RIGHT = "swipe_right", SENS = "sensitivity",
-                      HAPTIC = "haptic", POCKET = "pocket", GLOW = "glow",
-                      LOCK_ON = "lock_enabled", UNLOCK_ON = "unlock_enabled",
-                      AUTOSTART = "autostart", RECOVERY = "autorecovery", NOTIF = "keepalive";
-
-              static final int DEF_HEIGHT = 30, DEF_WIDTH = 28, DEF_POS = 50, DEF_SENS = 5;
-
-              private P() {}
-
-              static SharedPreferences get(Context c) {
-                  return c.getApplicationContext().getSharedPreferences(FILE, Context.MODE_PRIVATE);
-              }
-
-              static int clamp(int v, int lo, int hi) {
-                  return Math.max(lo, Math.min(hi, v));
-              }
-
-              /** True when the user has switched RVS on in Android's Accessibility settings. */
-              static boolean serviceEnabled(Context c) {
-                  if (Settings.Secure.getInt(c.getContentResolver(), Settings.Secure.ACCESSIBILITY_ENABLED, 0) != 1) {
-                      return false;
-                  }
-                  String list = Settings.Secure.getString(c.getContentResolver(),
-                          Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES);
-                  if (TextUtils.isEmpty(list)) return false;
-                  ComponentName me = new ComponentName(c, VolumeEdgeService.class);
-                  TextUtils.SimpleStringSplitter sp = new TextUtils.SimpleStringSplitter(':');
-                  sp.setString(list);
-                  while (sp.hasNext()) {
-                      ComponentName cn = ComponentName.unflattenFromString(sp.next());
-                      if (me.equals(cn)) return true;
-                  }
-                  return false;
-              }
-          }
-          RVS_EOF
-
-          cat > app/src/main/java/com/rvs/volume/BootReceiver.java <<'RVS_EOF'
-          package com.rvs.volume;
-
-          import android.app.Notification;
-          import android.app.NotificationChannel;
-          import android.app.NotificationManager;
-          import android.app.PendingIntent;
-          import android.content.BroadcastReceiver;
-          import android.content.Context;
-          import android.content.Intent;
-
-          public class BootReceiver extends BroadcastReceiver {
-              @Override
-              public void onReceive(Context c, Intent i) {
-                  if (i == null || !Intent.ACTION_BOOT_COMPLETED.equals(i.getAction())) return;
-                  if (!P.get(c).getBoolean(P.AUTOSTART, true)) return;
-                  // If Accessibility is already on, Android starts the service by itself.
-                  if (P.serviceEnabled(c)) return;
-
-                  NotificationManager nm = (NotificationManager) c.getSystemService(Context.NOTIFICATION_SERVICE);
-                  if (nm == null) return;
-                  nm.createNotificationChannel(new NotificationChannel("rvs_boot", "RVS setup",
-                          NotificationManager.IMPORTANCE_LOW));
-                  PendingIntent pi = PendingIntent.getActivity(c, 10, new Intent(c, SettingsActivity.class),
-                          PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
-                  Notification n = new Notification.Builder(c, "rvs_boot")
-                          .setSmallIcon(R.drawable.ic_notif)
-                          .setContentTitle("RVS")
-                          .setContentText("RVS চালাতে Accessibility Service চালু করুন")
-                          .setContentIntent(pi)
-                          .setAutoCancel(true)
-                          .build();
-                  nm.notify(10, n);
-              }
-          }
-          RVS_EOF
-
-          cat > app/src/main/java/com/rvs/volume/VolumeEdgeService.java <<'RVS_EOF'
-          package com.rvs.volume;
-
-          import android.accessibilityservice.AccessibilityService;
-          import android.animation.ValueAnimator;
-          import android.app.KeyguardManager;
-          import android.app.Notification;
-          import android.app.NotificationChannel;
-          import android.app.NotificationManager;
-          import android.app.PendingIntent;
-          import android.content.BroadcastReceiver;
-          import android.content.Context;
-          import android.content.Intent;
-          import android.content.IntentFilter;
-          import android.content.SharedPreferences;
-          import android.content.res.Configuration;
-          import android.graphics.Canvas;
-          import android.graphics.LinearGradient;
-          import android.graphics.Paint;
-          import android.graphics.PixelFormat;
-          import android.graphics.Rect;
-          import android.graphics.Shader;
-          import android.hardware.Sensor;
-          import android.hardware.SensorEvent;
-          import android.hardware.SensorEventListener;
-          import android.hardware.SensorManager;
-          import android.media.AudioManager;
-          import android.os.Build;
-          import android.os.Handler;
-          import android.os.Looper;
-          import android.os.PowerManager;
-          import android.os.SystemClock;
-          import android.os.VibrationEffect;
-          import android.os.Vibrator;
-          import android.util.DisplayMetrics;
-          import android.view.Gravity;
-          import android.view.MotionEvent;
-          import android.view.View;
-          import android.view.ViewConfiguration;
-          import android.view.WindowManager;
-          import android.view.accessibility.AccessibilityEvent;
-
-          import java.util.Collections;
-
-          public class VolumeEdgeService extends AccessibilityService {
-
-              /** Set while the service is connected; the settings screen reads it. */
-              static VolumeEdgeService instance;
-              /** True only while the RVS settings screen is open: shows the zone faintly. */
-              static boolean previewMode;
-
-              static final String CHANNEL = "rvs_keepalive";
-              static final int BASE_FLAGS = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
-                      | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL
-                      | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
-                      | WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS;
-              static final int M_NONE = 0, M_HORIZ = 1, M_VERT = 2, M_IGNORE = 3;
-
-              SharedPreferences prefs;
-              WindowManager wm;
-              AudioManager audio;
-              KeyguardManager keyguard;
-              SensorManager sensors;
-              Sensor proximity;
-              Vibrator vibrator;
-              EdgeStrip strip;
-              WindowManager.LayoutParams lp;
-              final Handler handler = new Handler(Looper.getMainLooper());
-
-              boolean added, locked, screenOn = true, near, proxActive, keepOn;
-              long addedAt;
-              // cached settings
-              boolean onLeft, haptic, pocket, glowOn, lockOn, unlockOn, swipeL, swipeR;
-              int sens, zoneW, touchSlop;
-              // gesture state
-              int mode = M_NONE;
-              boolean panelShown;
-              float downX, downY, stepY;
-
-              // ------------------------------------------------------------------ view
-
-              /** Fully transparent unless the settings screen is open or a gesture is running. */
-              static class EdgeStrip extends View {
-                  final Paint glowPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-                  final Paint previewPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-                  boolean preview, left;
-                  float glow;
-                  ValueAnimator anim;
-
-                  EdgeStrip(Context c) {
-                      super(c);
-                      previewPaint.setColor(0x4442D6D5);
-                  }
-
-                  @Override
-                  protected void onSizeChanged(int w, int h, int ow, int oh) {
-                      buildShader();
-                  }
-
-                  void buildShader() {
-                      int w = getWidth();
-                      if (w <= 0) return;
-                      int c0 = 0xFF42D6D5, c1 = 0x0042D6D5;
-                      glowPaint.setShader(left
-                              ? new LinearGradient(0, 0, w, 0, c0, c1, Shader.TileMode.CLAMP)
-                              : new LinearGradient(w, 0, 0, 0, c0, c1, Shader.TileMode.CLAMP));
-                  }
-
-                  void setLeft(boolean l) {
-                      if (left != l) {
-                          left = l;
-                          buildShader();
-                      }
-                  }
-
-                  @Override
-                  protected void onDraw(Canvas c) {
-                      float w = getWidth(), h = getHeight();
-                      if (preview) c.drawRoundRect(0, 0, w, h, w / 2f, w / 2f, previewPaint);
-                      if (glow > 0.01f) {
-                          glowPaint.setAlpha((int) (Math.min(1f, glow) * 255f));
-                          c.drawRoundRect(0, 0, w, h, w / 2f, w / 2f, glowPaint);
-                      }
-                  }
-
-                  void setGlow(float g) {
-                      if (anim != null) anim.cancel();
-                      glow = g;
-                      invalidate();
-                  }
-
-                  void glowTo(float target, long ms) {
-                      if (anim != null) anim.cancel();
-                      anim = ValueAnimator.ofFloat(glow, target);
-                      anim.setDuration(ms);
-                      anim.addUpdateListener(a -> {
-                          glow = (Float) a.getAnimatedValue();
-                          invalidate();
-                      });
-                      anim.start();
-                  }
-
-                  void stop() {
-                      if (anim != null) anim.cancel();
-                  }
-              }
-
-              // ------------------------------------------------------------- listeners
-
-              final SharedPreferences.OnSharedPreferenceChangeListener prefListener = (p, key) -> {
-                  refreshLayout(false);
-                  if (P.NOTIF.equals(key)) updateKeepAlive();
-                  updateProximity();
-              };
-
-              final Runnable syncLock = () -> {
-                  locked = keyguard != null && keyguard.isKeyguardLocked();
-                  refreshLayout(false);
-              };
-
-              final BroadcastReceiver screenReceiver = new BroadcastReceiver() {
-                  @Override
-                  public void onReceive(Context c, Intent i) {
-                      String a = i == null ? null : i.getAction();
-                      if (Intent.ACTION_SCREEN_OFF.equals(a)) {
-                          screenOn = false;
-                          locked = true;
-                      } else if (Intent.ACTION_SCREEN_ON.equals(a)) {
-                          screenOn = true;
-                          locked = keyguard != null && keyguard.isKeyguardLocked();
-                          handler.removeCallbacks(syncLock);
-                          handler.postDelayed(syncLock, 700);
-                      } else if (Intent.ACTION_USER_PRESENT.equals(a)) {
-                          locked = false;
-                      }
-                      updateProximity();
-                      if (prefs != null && prefs.getBoolean(P.RECOVERY, true)) heal();
-                      else refreshLayout(false);
-                  }
-              };
-
-              final SensorEventListener proxListener = new SensorEventListener() {
-                  @Override
-                  public void onSensorChanged(SensorEvent e) {
-                      float max = proximity != null ? proximity.getMaximumRange() : 5f;
-                      near = e.values[0] < Math.min(5f, max);
-                  }
-
-                  @Override
-                  public void onAccuracyChanged(Sensor s, int a) {}
-              };
-
-              // -------------------------------------------------------------- lifecycle
-
-              @Override
-              protected void onServiceConnected() {
-                  super.onServiceConnected();
-                  instance = this;
-                  prefs = P.get(this);
-                  wm = (WindowManager) getSystemService(WINDOW_SERVICE);
-                  audio = (AudioManager) getSystemService(AUDIO_SERVICE);
-                  keyguard = (KeyguardManager) getSystemService(KEYGUARD_SERVICE);
-                  sensors = (SensorManager) getSystemService(SENSOR_SERVICE);
-                  vibrator = (Vibrator) getSystemService(VIBRATOR_SERVICE);
-                  proximity = sensors == null ? null : sensors.getDefaultSensor(Sensor.TYPE_PROXIMITY);
-                  PowerManager pm = (PowerManager) getSystemService(POWER_SERVICE);
-                  screenOn = pm == null || pm.isInteractive();
-                  locked = keyguard != null && keyguard.isKeyguardLocked();
-                  touchSlop = ViewConfiguration.get(this).getScaledTouchSlop();
-                  near = false;
-
-                  strip = new EdgeStrip(this);
-                  strip.setOnTouchListener((v, e) -> onStripTouch(e));
-                  lp = new WindowManager.LayoutParams(1, 1,
-                          WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
-                          BASE_FLAGS, PixelFormat.TRANSLUCENT);
-                  if (Build.VERSION.SDK_INT >= 28) {
-                      lp.layoutInDisplayCutoutMode =
-                              WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
-                  }
-
-                  prefs.registerOnSharedPreferenceChangeListener(prefListener);
-                  IntentFilter f = new IntentFilter();
-                  f.addAction(Intent.ACTION_SCREEN_ON);
-                  f.addAction(Intent.ACTION_SCREEN_OFF);
-                  f.addAction(Intent.ACTION_USER_PRESENT);
-                  registerReceiver(screenReceiver, f);
-
-                  refreshLayout(true);
-                  updateKeepAlive();
-                  updateProximity();
-              }
-
-              static void setPreview(boolean on) {
-                  previewMode = on;
-                  if (instance != null) instance.refreshLayout(false);
-              }
-
-              int dp(float v) {
-                  return (int) (v * getResources().getDisplayMetrics().density + 0.5f);
-              }
-
-              // ----------------------------------------------------------------- layout
-
-              void applySettings() {
-                  if (prefs == null || lp == null || strip == null || wm == null) return;
-                  DisplayMetrics dm = new DisplayMetrics();
-                  wm.getDefaultDisplay().getRealMetrics(dm);
-                  int sh = dm.heightPixels;
-                  int hPct = P.clamp(prefs.getInt(P.HEIGHT, P.DEF_HEIGHT), 5, 100);
-                  int h = Math.max(dp(40), sh * hPct / 100);
-                  int pos = P.clamp(prefs.getInt(P.POS, P.DEF_POS), 0, 100);
-
-                  onLeft = prefs.getBoolean(P.LEFT, false);
-                  haptic = prefs.getBoolean(P.HAPTIC, true);
-                  pocket = prefs.getBoolean(P.POCKET, true);
-                  glowOn = prefs.getBoolean(P.GLOW, true);
-                  lockOn = prefs.getBoolean(P.LOCK_ON, true);
-                  unlockOn = prefs.getBoolean(P.UNLOCK_ON, true);
-                  swipeL = prefs.getBoolean(P.SWIPE_LEFT, true);
-                  swipeR = prefs.getBoolean(P.SWIPE_RIGHT, false);
-                  sens = P.clamp(prefs.getInt(P.SENS, P.DEF_SENS), 1, 10);
-                  zoneW = dp(P.clamp(prefs.getInt(P.WIDTH, P.DEF_WIDTH), 8, 80));
-
-                  boolean active = (swipeL || swipeR) && !previewMode && screenOn
-                          && (locked ? lockOn : unlockOn);
-                  int flags = BASE_FLAGS;
-                  if (!active) flags |= WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE;
-                  lp.flags = flags;
-                  lp.width = zoneW;
-                  lp.height = h;
-                  lp.x = 0;
-                  lp.y = (sh - h) * (100 - pos) / 100;
-                  lp.gravity = Gravity.TOP | (onLeft ? Gravity.LEFT : Gravity.RIGHT);
-
-                  strip.setLeft(onLeft);
-                  strip.preview = previewMode;
-                  if (!active && strip.glow > 0f) strip.glowTo(0f, 150);
-
-                  if (Build.VERSION.SDK_INT >= 29) {
-                      try {
-                          int top = Math.max(0, (h - dp(200)) / 2);
-                          int bottom = Math.min(h, top + dp(200));
-                          strip.setSystemGestureExclusionRects(
-                                  Collections.singletonList(new Rect(0, top, zoneW, bottom)));
-                      } catch (Exception ignored) {
-                      }
-                  }
-              }
-
-              void refreshLayout(boolean allowAdd) {
-                  if (strip == null || wm == null) return;
-                  applySettings();
-                  if (added) {
-                      try {
-                          wm.updateViewLayout(strip, lp);
-                      } catch (Exception e) {
-                          added = false;
-                      }
-                  }
-                  if (!added && allowAdd) {
-                      try {
-                          wm.addView(strip, lp);
-                          added = true;
-                          addedAt = SystemClock.uptimeMillis();
-                      } catch (Exception ignored) {
-                      }
-                  }
-                  strip.invalidate();
-              }
-
-              /** Auto Recovery: if the overlay window was lost, build it again. */
-              void heal() {
-                  if (strip == null) return;
-                  if (added && !strip.isAttachedToWindow() && SystemClock.uptimeMillis() - addedAt > 1500) {
-                      try {
-                          wm.removeViewImmediate(strip);
-                      } catch (Exception ignored) {
-                      }
-                      added = false;
-                  }
-                  refreshLayout(true);
-              }
-
-              // ---------------------------------------------------------------- gesture
-
-              boolean dirAllowed(float dx) {
-                  return (dx < 0 && swipeL) || (dx > 0 && swipeR);
-              }
-
-              boolean onStripTouch(MotionEvent e) {
-                  switch (e.getActionMasked()) {
-                      case MotionEvent.ACTION_DOWN: {
-                          if (pocket && near) return false;
-                          if (keyguard != null && !(keyguard.isKeyguardLocked() ? lockOn : unlockOn)) return false;
-                          downX = e.getRawX();
-                          downY = e.getRawY();
-                          stepY = downY;
-                          mode = M_NONE;
-                          panelShown = false;
-                          if (glowOn) strip.glowTo(0.3f, 90);
-                          return true;
-                      }
-                      case MotionEvent.ACTION_MOVE: {
-                          float x = e.getRawX(), y = e.getRawY();
-                          float dx = x - downX, dy = y - downY;
-                          if (mode == M_NONE) {
-                              if (Math.max(Math.abs(dx), Math.abs(dy)) < touchSlop) return true;
-                              if (Math.abs(dx) > Math.abs(dy)) mode = dirAllowed(dx) ? M_HORIZ : M_IGNORE;
-                              else mode = M_VERT;
-                              stepY = y;
-                          }
-                          if (mode == M_HORIZ) {
-                              float prog = Math.min(1f, Math.abs(dx) / dp(64));
-                              if (glowOn) strip.setGlow(0.3f + 0.7f * prog);
-                              if (prog >= 1f && !panelShown) {
-                                  panelShown = true;
-                                  showPanel();
-                                  buzz(30);
-                                  mode = M_VERT;
-                                  stepY = y;
-                              }
-                          } else if (mode == M_VERT) {
-                              // Higher sensitivity = smaller drag distance per volume step.
-                              float step = dp(60 - (sens - 1) * 5);
-                              while (Math.abs(y - stepY) >= step) {
-                                  boolean up = y < stepY;
-                                  adjust(up);
-                                  stepY += up ? -step : step;
-                              }
-                          }
-                          return true;
-                      }
-                      case MotionEvent.ACTION_UP:
-                      case MotionEvent.ACTION_CANCEL:
-                          mode = M_NONE;
-                          if (strip.glow > 0f) strip.glowTo(0f, 240);
-                          return true;
-                      default:
-                          return true;
-                  }
-              }
-
-              int stream() {
-                  int m = audio.getMode();
-                  return (m == AudioManager.MODE_IN_CALL || m == AudioManager.MODE_IN_COMMUNICATION)
-                          ? AudioManager.STREAM_VOICE_CALL : AudioManager.STREAM_MUSIC;
-              }
-
-              /** Asks Android to show its own (MIUI) volume panel. */
-              void showPanel() {
-                  try {
-                      audio.adjustStreamVolume(stream(), AudioManager.ADJUST_SAME, AudioManager.FLAG_SHOW_UI);
-                  } catch (Exception ignored) {
-                  }
-              }
-
-              void adjust(boolean up) {
-                  try {
-                      audio.adjustStreamVolume(stream(),
-                              up ? AudioManager.ADJUST_RAISE : AudioManager.ADJUST_LOWER,
-                              AudioManager.FLAG_SHOW_UI);
-                  } catch (Exception ignored) {
-                  }
-                  buzz(10);
-              }
-
-              void buzz(int ms) {
-                  if (!haptic || vibrator == null || !vibrator.hasVibrator()) return;
-                  try {
-                      vibrator.vibrate(VibrationEffect.createOneShot(ms, VibrationEffect.DEFAULT_AMPLITUDE));
-                  } catch (Exception ignored) {
-                  }
-              }
-
-              // -------------------------------------------------------- sensor / notice
-
-              /** Proximity sensor runs only while the screen is on and Pocket Protection is on. */
-              void updateProximity() {
-                  if (sensors == null || prefs == null) return;
-                  boolean want = prefs.getBoolean(P.POCKET, true) && screenOn && proximity != null;
-                  if (want && !proxActive) {
-                      proxActive = sensors.registerListener(proxListener, proximity,
-                              SensorManager.SENSOR_DELAY_NORMAL);
-                  } else if (!want && proxActive) {
-                      sensors.unregisterListener(proxListener);
-                      proxActive = false;
-                      near = false;
-                  }
-              }
-
-              void updateKeepAlive() {
-                  if (prefs == null) return;
-                  boolean want = prefs.getBoolean(P.NOTIF, true);
-                  if (want == keepOn) return;
-                  try {
-                      if (want) {
-                          NotificationManager nm = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
-                          nm.createNotificationChannel(new NotificationChannel(CHANNEL,
-                                  "RVS background status", NotificationManager.IMPORTANCE_LOW));
-                          PendingIntent pi = PendingIntent.getActivity(this, 0,
-                                  new Intent(this, SettingsActivity.class),
-                                  PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
-                          Notification n = new Notification.Builder(this, CHANNEL)
-                                  .setSmallIcon(R.drawable.ic_notif)
-                                  .setContentTitle("RVS")
-                                  .setContentText("Edge Gesture চালু আছে")
-                                  .setContentIntent(pi)
-                                  .setOngoing(true)
-                                  .build();
-                          startForeground(1, n);
-                      } else {
-                          stopForeground(true);
-                      }
-                      keepOn = want;
-                  } catch (Exception ignored) {
-                  }
-              }
-
-              // ------------------------------------------------------------ boilerplate
-
-              @Override
-              public boolean onUnbind(Intent intent) {
-                  boolean recover = prefs != null && prefs.getBoolean(P.RECOVERY, true);
-                  return recover || super.onUnbind(intent);
-              }
-
-              @Override
-              public void onRebind(Intent intent) {
-                  super.onRebind(intent);
-                  heal();
-              }
-
-              @Override
-              public void onConfigurationChanged(Configuration c) {
-                  super.onConfigurationChanged(c);
-                  if (prefs != null && prefs.getBoolean(P.RECOVERY, true)) heal();
-                  else refreshLayout(false);
-              }
-
-              @Override
-              public void onAccessibilityEvent(AccessibilityEvent event) {
-              }
-
-              @Override
-              public void onInterrupt() {
-              }
-
-              @Override
-              public void onDestroy() {
-                  handler.removeCallbacksAndMessages(null);
-                  if (proxActive && sensors != null) {
-                      sensors.unregisterListener(proxListener);
-                      proxActive = false;
-                  }
-                  try {
-                      unregisterReceiver(screenReceiver);
-                  } catch (Exception ignored) {
-                  }
-                  if (prefs != null) prefs.unregisterOnSharedPreferenceChangeListener(prefListener);
-                  if (strip != null) {
-                      strip.stop();
-                      try {
-                          wm.removeView(strip);
-                      } catch (Exception ignored) {
-                      }
-                      strip = null;
-                  }
-                  added = false;
-                  if (keepOn) {
-                      try {
-                          stopForeground(true);
-                      } catch (Exception ignored) {
-                      }
-                      keepOn = false;
-                  }
-                  if (instance == this) instance = null;
-                  super.onDestroy();
-              }
-          }
-          RVS_EOF
-
-          cat > app/src/main/java/com/rvs/volume/SettingsActivity.java <<'RVS_EOF'
-          package com.rvs.volume;
-
-          import android.app.Activity;
-          import android.content.ComponentName;
-          import android.content.Context;
-          import android.content.Intent;
-          import android.content.SharedPreferences;
-          import android.content.res.ColorStateList;
-          import android.graphics.Canvas;
-          import android.graphics.Paint;
-          import android.graphics.Typeface;
-          import android.graphics.drawable.GradientDrawable;
-          import android.net.Uri;
-          import android.os.Bundle;
-          import android.os.PowerManager;
-          import android.provider.Settings;
-          import android.util.DisplayMetrics;
-          import android.view.Gravity;
-          import android.view.MotionEvent;
-          import android.view.View;
-          import android.widget.Button;
-          import android.widget.LinearLayout;
-          import android.widget.ScrollView;
-          import android.widget.SeekBar;
-          import android.widget.Switch;
-          import android.widget.TextView;
-
-          public class SettingsActivity extends Activity {
-              static final int BG = 0xFF09152D, CARD = 0xFF142746, ACCENT = 0xFF42D6D5,
-                      TEXT = 0xFFFFFFFF, SUB = 0xFFB7C8D8;
-
-              SharedPreferences sp;
-              TextView status, battery;
-              Preview preview;
-              Slider posSlider;
-
-              int dp(float v) {
-                  return (int) (v * getResources().getDisplayMetrics().density + 0.5f);
-              }
-
-              @Override
-              protected void onCreate(Bundle b) {
-                  super.onCreate(b);
-                  sp = P.get(this);
-
-                  LinearLayout root = new LinearLayout(this);
-                  root.setOrientation(LinearLayout.VERTICAL);
-                  root.setPadding(dp(16), dp(24), dp(16), dp(24));
-                  root.setBackgroundColor(BG);
-
-                  TextView title = text("RVS", 30, TEXT);
-                  title.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
-                  root.addView(title);
-                  TextView sub = text("Edge Gesture • System Volume Control", 13, SUB);
-                  sub.setPadding(0, dp(3), 0, dp(12));
-                  root.addView(sub);
-                  status = text("", 14, 0xFFFFC477);
-                  status.setPadding(0, 0, 0, dp(12));
-                  root.addView(status);
-
-                  LinearLayout setup = card(root, "শুরু করুন");
-                  hint(setup, "প্রথমে Accessibility Settings থেকে RVS চালু করুন। Android-এর অনুমতি ছাড়া কোনো অ্যাপ নিজে থেকে এই অনুমতি চালু করতে পারে না।");
-                  button(setup, "Accessibility Settings খুলুন",
-                          v -> safe(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)));
-
-                  LinearLayout zone = card(root, "স্পর্শ এলাকা (Edge Zone)");
-                  preview = new Preview(this);
-                  DisplayMetrics dm = getResources().getDisplayMetrics();
-                  float ratio = Math.max(1.5f, Math.min(2.4f, (float) dm.heightPixels / dm.widthPixels));
-                  LinearLayout.LayoutParams pp = new LinearLayout.LayoutParams(dp(120), dp(120 * ratio));
-                  pp.gravity = Gravity.CENTER_HORIZONTAL;
-                  pp.topMargin = dp(8);
-                  zone.addView(preview, pp);
-                  hint(zone, "ফোনের নকশায় আঙুল দিয়ে নীল বারটি ওপর-নিচ টানুন। অ্যাপ খোলা থাকলে আসল স্ক্রিনের প্রান্তেও Zone হালকা দেখা যাবে; অ্যাপ থেকে বের হলে সম্পূর্ণ অদৃশ্য।");
-                  new Slider(zone, "উচ্চতা", P.HEIGHT, 5, 60, P.DEF_HEIGHT, "%");
-                  new Slider(zone, "চওড়া", P.WIDTH, 8, 60, P.DEF_WIDTH, " dp");
-                  posSlider = new Slider(zone, "উপর-নিচ অবস্থান (০% = নিচে, ১০০% = ওপরে)", P.POS, 0, 100, P.DEF_POS, "%");
-                  toggle(zone, "বাম পাশে Edge Zone", P.LEFT, false);
-
-                  LinearLayout gesture = card(root, "Swipe Gesture");
-                  hint(gesture, "যে দিক ON থাকবে শুধু সেই দিকের সোয়াইপে Volume Panel খুলবে। দুটোই OFF থাকলে Edge Zone পুরো বন্ধ থাকবে। Panel খোলার পর আঙুল ওপর-নিচ করলে ভলিউম বদলাবে।");
-                  toggle(gesture, "Swipe Left  ←  (ডান থেকে বামে)", P.SWIPE_LEFT, true);
-                  toggle(gesture, "Swipe Right  →  (বাম থেকে ডানে)", P.SWIPE_RIGHT, false);
-                  new Slider(gesture, "Volume Sensitivity", P.SENS, 1, 10, P.DEF_SENS, "");
-                  toggle(gesture, "কম্পন (Haptic)", P.HAPTIC, true);
-                  toggle(gesture, "Pocket Protection", P.POCKET, true);
-                  toggle(gesture, "Edge Glow (সোয়াইপের সময় হালকা আলো)", P.GLOW, true);
-
-                  LinearLayout when = card(root, "কখন কাজ করবে");
-                  toggle(when, "লক স্ক্রিনে কাজ করবে", P.LOCK_ON, true);
-                  toggle(when, "ফোন আনলক থাকলে কাজ করবে", P.UNLOCK_ON, true);
-
-                  LinearLayout keep = card(root, "Auto Start ও Recovery");
-                  hint(keep, "Auto Start রিবুটের পর Accessibility চালু আছে কি না দেখে, বন্ধ থাকলে নোটিফিকেশনে মনে করিয়ে দেয়। Auto Recovery সার্ভিস আবার সংযুক্ত হলে বা Edge Zone হারিয়ে গেলে সেটি নতুন করে বানায়। Persistent Notification সার্ভিসকে সহজে বন্ধ হওয়া থেকে বাঁচায়। MIUI জোর করে বন্ধ করলে অ্যাপ সেটা পুরোপুরি ঠেকাতে পারে না।");
-                  toggle(keep, "Auto Start (Restart-এর পর)", P.AUTOSTART, true);
-                  toggle(keep, "Auto Recovery", P.RECOVERY, true);
-                  toggle(keep, "Persistent Notification", P.NOTIF, true);
-                  battery = text("", 13, SUB);
-                  battery.setPadding(0, dp(8), 0, dp(2));
-                  keep.addView(battery);
-                  button(keep, "MIUI Autostart Settings", v -> safe(new Intent().setComponent(
-                          new ComponentName("com.miui.securitycenter",
-                                  "com.miui.permcenter.autostart.AutoStartManagementActivity"))));
-                  button(keep, "Battery Optimization Settings", v -> {
-                      PowerManager pm = getSystemService(PowerManager.class);
-                      if (pm != null && pm.isIgnoringBatteryOptimizations(getPackageName())) {
-                          safe(new Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS));
-                      } else {
-                          safe(new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
-                                  Uri.parse("package:" + getPackageName())));
-                      }
-                  });
-                  button(keep, "MIUI Battery Saver Settings", v -> safe(new Intent().setComponent(
-                          new ComponentName("com.miui.powerkeeper",
-                                  "com.miui.powerkeeper.ui.HiddenAppsConfigActivity"))
-                          .putExtra("package_name", getPackageName())
-                          .putExtra("package_label", "RVS")));
-                  hint(keep, "টিপস: Recent Apps খুলে RVS কার্ড চেপে ধরে লক আইকনে চাপ দিন। MIUI-তে এতে 'সব বন্ধ করুন' চাপলেও RVS থেকে যায়। Battery Saver-এ RVS-কে 'No restrictions' দিন।");
-
-                  ScrollView scroll = new ScrollView(this);
-                  scroll.setFillViewport(true);
-                  scroll.setBackgroundColor(BG);
-                  scroll.addView(root);
-                  setContentView(scroll);
-              }
-
-              // ---------------------------------------------------------------- helpers
-
-              TextView text(String s, float size, int color) {
-                  TextView t = new TextView(this);
-                  t.setText(s);
-                  t.setTextSize(size);
-                  t.setTextColor(color);
-                  return t;
-              }
-
-              LinearLayout card(LinearLayout parent, String name) {
-                  LinearLayout c = new LinearLayout(this);
-                  c.setOrientation(LinearLayout.VERTICAL);
-                  c.setPadding(dp(15), dp(13), dp(15), dp(13));
-                  GradientDrawable bg = new GradientDrawable();
-                  bg.setColor(CARD);
-                  bg.setCornerRadius(dp(18));
-                  c.setBackground(bg);
-                  LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
-                  lp.bottomMargin = dp(13);
-                  parent.addView(c, lp);
-                  TextView t = text(name, 15, ACCENT);
-                  t.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
-                  c.addView(t);
-                  return c;
-              }
-
-              void hint(LinearLayout p, String s) {
-                  TextView t = text(s, 12, SUB);
-                  t.setPadding(0, dp(6), 0, dp(7));
-                  p.addView(t);
-              }
-
-              Switch toggle(LinearLayout parent, String label, String key, boolean def) {
-                  Switch s = new Switch(this);
-                  s.setText(label);
-                  s.setTextColor(TEXT);
-                  s.setTextSize(14);
-                  s.setPadding(0, dp(8), 0, dp(8));
-                  s.setChecked(sp.getBoolean(key, def));
-                  s.setThumbTintList(new ColorStateList(
-                          new int[][]{{android.R.attr.state_checked}, {}},
-                          new int[]{ACCENT, 0xFF8FA3BA}));
-                  s.setTrackTintList(new ColorStateList(
-                          new int[][]{{android.R.attr.state_checked}, {}},
-                          new int[]{0x8842D6D5, 0x55FFFFFF}));
-                  s.setOnCheckedChangeListener((cb, on) -> {
-                      sp.edit().putBoolean(key, on).apply();
-                      if (preview != null) preview.invalidate();
-                  });
-                  parent.addView(s);
-                  return s;
-              }
-
-              void button(LinearLayout p, String label, View.OnClickListener click) {
-                  Button b = new Button(this);
-                  b.setText(label);
-                  b.setAllCaps(false);
-                  b.setTextColor(TEXT);
-                  GradientDrawable gd = new GradientDrawable();
-                  gd.setColor(0xFF1E3A5F);
-                  gd.setCornerRadius(dp(12));
-                  gd.setStroke(dp(1), 0x6642D6D5);
-                  b.setBackground(gd);
-                  b.setOnClickListener(click);
-                  LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
-                  lp.topMargin = dp(6);
-                  p.addView(b, lp);
-              }
-
-              void safe(Intent intent) {
-                  try {
-                      startActivity(intent);
-                  } catch (Exception e) {
-                      try {
-                          startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                                  Uri.parse("package:" + getPackageName())));
-                      } catch (Exception ignored) {
-                      }
-                  }
-              }
-
-              // ------------------------------------------------------------------ slider
-
-              class Slider {
-                  final String k, label, unit;
-                  final int mn;
-                  final TextView val;
-                  final SeekBar bar;
-
-                  Slider(LinearLayout parent, String label, String key, int min, int max, int def, String unit) {
-                      this.k = key;
-                      this.label = label;
-                      this.unit = unit;
-                      this.mn = min;
-                      val = text("", 14, TEXT);
-                      val.setPadding(0, dp(10), 0, 0);
-                      bar = new SeekBar(SettingsActivity.this);
-                      bar.setMax(max - min);
-                      bar.setProgressTintList(ColorStateList.valueOf(ACCENT));
-                      bar.setThumbTintList(ColorStateList.valueOf(ACCENT));
-                      set(sp.getInt(key, def));
-                      bar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
-                          @Override
-                          public void onProgressChanged(SeekBar s, int p, boolean fromUser) {
-                              int v = p + mn;
-                              show(v);
-                              if (fromUser) {
-                                  sp.edit().putInt(k, v).apply();
-                                  if (preview != null) preview.invalidate();
-                              }
-                          }
-
-                          @Override
-                          public void onStartTrackingTouch(SeekBar s) {
-                          }
-
-                          @Override
-                          public void onStopTrackingTouch(SeekBar s) {
-                          }
-                      });
-                      parent.addView(val);
-                      parent.addView(bar);
-                  }
-
-                  String fmt(int v) {
-                      if (k.equals(P.SENS)) {
-                          return (v <= 3 ? "Low" : v <= 7 ? "Medium" : "High") + " (" + v + " / 10)";
-                      }
-                      return v + unit;
-                  }
-
-                  void show(int v) {
-                      val.setText(label + ": " + fmt(v));
-                  }
-
-                  void set(int v) {
-                      bar.setProgress(P.clamp(v - mn, 0, bar.getMax()));
-                      show(v);
-                  }
-              }
-
-              // ----------------------------------------------------------------- preview
-
-              /** A small phone drawing; drag the blue bar to move the real Edge Zone. */
-              class Preview extends View {
-                  final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
-
-                  Preview(Context c) {
-                      super(c);
-                  }
-
-                  @Override
-                  protected void onDraw(Canvas c) {
-                      float w = getWidth(), h = getHeight();
-                      float r = dp(14);
-                      p.setStyle(Paint.Style.FILL);
-                      p.setColor(0xFF081329);
-                      c.drawRoundRect(0, 0, w, h, r, r, p);
-                      p.setStyle(Paint.Style.STROKE);
-                      p.setStrokeWidth(dp(1.5f));
-                      p.setColor(0xFF536783);
-                      c.drawRoundRect(1, 1, w - 1, h - 1, r, r, p);
-
-                      float in = dp(7);
-                      float sl = in, st = in, sr = w - in, sb = h - in;
-                      p.setStyle(Paint.Style.FILL);
-                      p.setColor(0xFF0F2038);
-                      c.drawRoundRect(sl, st, sr, sb, dp(9), dp(9), p);
-
-                      DisplayMetrics dm = getResources().getDisplayMetrics();
-                      float screenWdp = dm.widthPixels / dm.density;
-                      float scale = (sr - sl) / screenWdp;
-                      float zw = Math.max(dp(3), sp.getInt(P.WIDTH, P.DEF_WIDTH) * scale);
-                      float zh = (sb - st) * sp.getInt(P.HEIGHT, P.DEF_HEIGHT) / 100f;
-                      int pos = sp.getInt(P.POS, P.DEF_POS);
-                      float zy = st + (sb - st - zh) * (100 - pos) / 100f;
-                      boolean left = sp.getBoolean(P.LEFT, false);
-                      float zx = left ? sl : sr - zw;
-                      p.setColor(ACCENT);
-                      c.drawRoundRect(zx, zy, zx + zw, zy + zh, zw / 2f, zw / 2f, p);
-                  }
-
-                  @Override
-                  public boolean onTouchEvent(MotionEvent e) {
-                      int a = e.getActionMasked();
-                      if (a == MotionEvent.ACTION_DOWN || a == MotionEvent.ACTION_MOVE) {
-                          if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(true);
-                          float st = dp(7), sb = getHeight() - dp(7);
-                          float zh = (sb - st) * sp.getInt(P.HEIGHT, P.DEF_HEIGHT) / 100f;
-                          float span = Math.max(1f, sb - st - zh);
-                          float top = e.getY() - zh / 2f - st;
-                          int pos = P.clamp(Math.round(100f - top / span * 100f), 0, 100);
-                          sp.edit().putInt(P.POS, pos).apply();
-                          if (posSlider != null) posSlider.set(pos);
-                          invalidate();
-                      }
-                      return true;
-                  }
-              }
-
-              // --------------------------------------------------------------- lifecycle
-
-              @Override
-              protected void onResume() {
-                  super.onResume();
-                  boolean on = P.serviceEnabled(this);
-                  boolean live = VolumeEdgeService.instance != null;
-                  if (!on) {
-                      status.setText("● RVS Accessibility বন্ধ — চালু করুন");
-                      status.setTextColor(0xFFFFB86B);
-                  } else if (live) {
-                      status.setText("● RVS চালু আছে ও সংযুক্ত");
-                      status.setTextColor(0xFF6EE7A0);
-                  } else {
-                      status.setText("● Accessibility চালু আছে, কিন্তু সার্ভিস সংযুক্ত নয়। Accessibility Settings-এ RVS একবার বন্ধ করে আবার চালু করুন।");
-                      status.setTextColor(0xFFFFC477);
-                  }
-                  PowerManager pm = getSystemService(PowerManager.class);
-                  boolean ign = pm != null && pm.isIgnoringBatteryOptimizations(getPackageName());
-                  battery.setText(ign ? "● Battery Optimization বন্ধ আছে (ভালো)"
-                          : "● Battery Optimization চালু — নিচের বোতাম দিয়ে বন্ধ করুন");
-                  battery.setTextColor(ign ? 0xFF6EE7A0 : 0xFFFFB86B);
-                  preview.invalidate();
-                  VolumeEdgeService.setPreview(true);
-              }
-
-              @Override
-              protected void onPause() {
-                  super.onPause();
-                  VolumeEdgeService.setPreview(false);
-              }
-          }
-          RVS_EOF
-
-          # Fixed signing key: new builds install over old ones and keep your settings.
-          base64 -d > app/rvs-debug.keystore <<'RVS_EOF'
-          MIIKOAIBAzCCCeIGCSqGSIb3DQEHAaCCCdMEggnPMIIJyzCCBbIGCSqGSIb3DQEHAaCCBaMEggWf
-          MIIFmzCCBZcGCyqGSIb3DQEMCgECoIIFQDCCBTwwZgYJKoZIhvcNAQUNMFkwOAYJKoZIhvcNAQUM
-          MCsEFHfgjmpDn2ZQtb14pmIjNvv7xMh4AgInEAIBIDAMBggqhkiG9w0CCQUAMB0GCWCGSAFlAwQB
-          KgQQOPguCaMUPw5837RP5ygcNASCBNAduNstCdMAUEMpCGs5agr/GpfHalr3NtE0CnFAYqxssk+3
-          r7LeHkZbcDscpiml40hAcyDCA3CEXBwM7ejUMi866gJqOXJh1i9AFx5ylerv4TGYnVGZyGkVoxFp
-          pvRXMyVSqW9GFFwUjA9ROokxOtfGt6w2vhf8ZEA8t8ZlDoJxCjH2oB6ZCzrSFQX1kUFhsp56zouq
-          x3Cm+mOM1vkJQwqQ1DLbxJMoKoYwZsb1bSwxwAwPaRX2fTOvyQ8EciDveaWqGBeC2TRVTOXyPn9W
-          82GhSRHgT6EAeUe2X/bYuvaUwVP/hu51YyBKPFYqC7ynhluGLs+xVflb1g0EBq6SWrHUbZhJ5LDJ
-          Celn57z8bMVgTI240L/DbTo9kfZgP7sRfhWCc8xtPIaQFjRvoyILdSpQ5mWkoAaJrKh7LpXDJLbW
-          ++5U9h+RmE5bRSdtt9qC3MHo0mykcx1rg/auI3ouzqKj9V7qYnVIel4JxasT4qAYIGQVSTxm8Zpt
-          icCmJftpFGqGFWb+Nrm3FVPJzGI6qz72yyHvdD7kiPyTT2mjMPN5uJuNWJ7rbldoTCxlXDUQfKvi
-          zvgiAU1khZiWCfETL9Co1WTSiHXw0ogBUzvd6JIE11SwsEIz7eT4EkxZeHDaJJ4vY8nmJBxH6d6l
-          WTB1NcgUgJDfn/5VHKpA7tgZxO/l9+FWpQMT/UbESluklSnPTAWrzxA17MEsUIWOFf0Lv16b4S9U
-          SkTKU0xW8caIVEgT7nf0xxpJTQKo2u7NHOlHk43JFKjTHzdZ5KqZLBlIi/O5AVmx/kQhdruhrkCg
-          hAEmDZB/nTm2+yaiwezldckoD8If9WMu0jjqwryrTanRdjXIIJhgzS/WrFSpmUHR8qI1bwnOWah7
-          nGaIK69wWcbp3TpwrfXs7ABSv2iZvc0qDfjG9gmgZoW6ZUYify58vvVpQVne5brLo/JkbTkkbmU6
-          RrcmWjolYP3NRAHyQIAJXBkW1s98exv+mbVf1SgkNh8yEMRPcvn9LKwyoqIadaUsyu0jxevnwA1S
-          Za7VQHwtlkXlq4iIjbdkqJfe/7Gb103rG7fL7TuOEs40hzjUDn9EnDVVoHFvV6RA49HIdhpp3v5e
-          CSdM4fI/10ByZMVyOs46l4/AuKwqPi1IRoIQNiCbx9DWFnlcORYO9NCEM8PzzX4G6HxL9PInZ4pM
-          Mztg8xPhuQkOhE71cEQOd6dp21TADTIQ+sc84QNe3Vi3N6NINgNO8aXZ05bAPVS6eYOmwhu2/Y28
-          E1v6H2LEMuD3+DKL9v4bVwe3cLv370MShI8YyqqK8eZ45MUPsL8w3POUY2SxrsrEPO5MnGhM0KGe
-          teX/+D4CdXLldn/NECptO6QzzmwMo03MGMX9OaEHjICpFDjkAiZTbbX8XEekuV1I1fHcyUJkQ1IH
-          YRwfQF1MNPonKbFdM7aSgFdibhjHqOrlojsvttXRxWPtSlYowFfhjoH4n7g/QP8H8pR6q3HZf+Ct
-          CURCANr8klrCQzghGD56JSsltc7yG+mRhdA0dSubAVhOK//6gSXfInOAMbThmKv3RX5JeTB4wS9V
-          szOdkx8Bf1RR8uzSqN/jYXjLmDdp9jxA20uGL5LADclzzCHtzM24dgqT0vOBrzV/Z9f5ncgjD18c
-          1zFEMB8GCSqGSIb3DQEJFDESHhAAcgB2AHMAZABlAGIAdQBnMCEGCSqGSIb3DQEJFTEUBBJUaW1l
-          IDE3OTU3NjAyNDQ1ODMwggQRBgkqhkiG9w0BBwagggQCMIID/gIBADCCA/cGCSqGSIb3DQEHATBm
-          BgkqhkiG9w0BBQ0wWTA4BgkqhkiG9w0BBQwwKwQUFAmjfKkgzhOM1kp3ySemEPvQdKsCAicQAgEg
-          MAwGCCqGSIb3DQIJBQAwHQYJYIZIAWUDBAEqBBAA/Ny8e6HcN5WaCYP2aju9gIIDgI1laEV27hXQ
-          xjQGxnt/yTDjTJh+JYLH8b97bbG83Gx8Sk5Y0O3Bfojedl7txgDBAmyk69hK1/KwTw5VmL/I/ZxE
-          qoQOH44iBQDfZsHKpuGNB82tJ0CMfTvhbqPia6a1FotTjkCfxIy6wWQoQ6DYcyrSC9LOMamjuAOT
-          s1++8gH2hAq0YPY7nObz8JiP+pWj77RS2arCWKcQ/4vCtph4V/PmAwmT7xo+M4mAwip8hYMU/3Jg
-          1RELSKS473BgtRgGqsdiz3r2B3GQ8oJ6GrGRKc59tmYEuoREecfuCtgU4zRCe7iIa4XBJW5MEdH+
-          /U1hjelO7UFfuegJI0sw/gB8sxo7jm2/ZFRhWP04ZruDrJiMm/qFK2sxOkqzLjIrr0tYyycNfF/V
-          4tWOWQVbSppQLQNTfsAQZIy5egoO9Ev5jOu3GnuczUULaLQBJ5+pD4DrMWBDStFEgEyDpquFSwGv
-          C9VO7j5LgGzJNOcsldntZM1SeStJGtyyekK2RdLFcYwW+cc51yDC5AkHN0+PfExoOeuYAZplNyVC
-          AgRfXF7MjoNweD+yeY5L48DtRAebUbPURFu57dzIe8NF3SCB1jpoL6KiVoqxakNDux5HKNAEV3Ns
-          UW+DqU7j4OYxIKhxEYaKFj1LJSC/9ncIbP+Wt57QUkLkVz7ok5eHnmiAMqnlKhXO3mPDNiiKI3FF
-          UfMEm8rnL/D4SP1E9PazwOl0MIDYcK9g3i70P1agDU1pSeL4s7GxCUD0cOLUcFYRZ3qgdPpYrlaC
-          is5Vm4xPQ4SoQAkw4PYR1Xo87xlsf/8SZW4Va94XPsie/TsU/3uuB9wK/jyYuFx2dBlVAxwo/8hZ
-          h69QVcvfRhHvSefKnTsj7BOVfS2pk0q+I2CdhfBncho7h6xXGJfWdBFuK4R8Dh7dTV1ifaWmqy3G
-          sUfh6JPe88SAjxxs5FAQyIFDVNNvLUlJtZxvs8QAdiMZsTmARuXs5SAUYOI5xAZ87st1X6vSYhgg
-          QzqNL0iskd/oNX6ybkeqR38WrSWdcnR/3P1+9GmdEpSiR7w89dPG91joV3hQ0bhiC7V5df8BaOV6
-          3V3umS4hOlX8WGDASyO6uHVw5MfYsdj4n2QR5REjp+w/nzDNpKzPln5hcFsbVXQ2EmzsRxiU/jYF
-          vUy1v4oWk2tZuGhaMEU94wk3d6F4e1D8XEq+63LPNXHIME0wMTANBglghkgBZQMEAgEFAAQgwInn
-          IDmG2T8s6ZyG7QzgAqBXnZ7KWe9rqktzvoMzceEEFO8AHBEy8ti5Np5wS02ChVA6q+RYAgInEA==
-          RVS_EOF
-
-          # App icon (drawn with Pillow)
-          cat > rvs_icon.py <<'RVS_EOF'
-          import math
-          import sys
-          from PIL import Image, ImageDraw
-
-          OUT = sys.argv[1] if len(sys.argv) > 1 else "rvs_icon.png"
-
-          # Adaptive-icon foreground: 108dp canvas drawn at 432px (4px per dp).
-          # Everything important stays inside the centre safe circle (radius ~130px).
-          K = 4                      # supersampling factor
-          S = 432 * K
-          im = Image.new("RGBA", (S, S), (0, 0, 0, 0))
-          d = ImageDraw.Draw(im)
-          WHITE = (255, 255, 255, 255)
-          SHADOW = (6, 22, 60, 120)
-
-
-          def dot(x, y, r, fill):
-              d.ellipse(((x - r) * K, (y - r) * K, (x + r) * K, (y + r) * K), fill=fill)
-
-
-          def densify(pts, step=0.6):
-              out = []
-              for (x0, y0), (x1, y1) in zip(pts, pts[1:]):
-                  n = max(1, int(math.hypot(x1 - x0, y1 - y0) / step))
-                  for i in range(n):
-                      t = i / n
-                      out.append((x0 + (x1 - x0) * t, y0 + (y1 - y0) * t))
-              out.append(pts[-1])
-              return out
-
-
-          def stroke(pts, w, fill):
-              for (x, y) in densify(pts):
-                  dot(x, y, w / 2.0, fill)
-
-
-          def arc_pts(cx, cy, rx, ry, a0, a1, n=40):
-              return [(cx + rx * math.cos(math.radians(a0 + (a1 - a0) * i / n)),
-                       cy + ry * math.sin(math.radians(a0 + (a1 - a0) * i / n))) for i in range(n + 1)]
-
-
-          def bez(p0, p1, p2, t):
-              u = 1 - t
-              return (u * u * p0[0] + 2 * u * t * p1[0] + t * t * p2[0],
-                      u * u * p0[1] + 2 * u * t * p1[1] + t * t * p2[1])
-
-
-          # ---- curved swipe trail (tapered) + arrow head -------------------------------
-          P0, P1, P2 = (108, 214), (150, 126), (318, 144)
-          N = 160
-          for i in range(N + 1):
-              t = i / N
-              x, y = bez(P0, P1, P2, t)
-              r = 2.2 + 6.3 * t
-              a = int(120 + 135 * t)
-              dot(x, y + 1.5, r, SHADOW)
-          for i in range(N + 1):
-              t = i / N
-              x, y = bez(P0, P1, P2, t)
-              r = 2.2 + 6.3 * t
-              a = int(130 + 125 * t)
-              dot(x, y, r, (255, 255, 255, a))
-
-          tx, ty = P2[0] - P1[0], P2[1] - P1[1]
-          ln = math.hypot(tx, ty)
-          tx, ty = tx / ln, ty / ln
-          nx, ny = -ty, tx
-          tip = (P2[0] + tx * 17, P2[1] + ty * 17)
-          base = (P2[0] - tx * 5, P2[1] - ty * 5)
-          d.polygon([(tip[0] * K, tip[1] * K),
-                     ((base[0] + nx * 15) * K, (base[1] + ny * 15) * K),
-                     ((base[0] - nx * 15) * K, (base[1] - ny * 15) * K)], fill=WHITE)
-
-          # ---- metallic slider capsule on the arrow -----------------------------------
-          cx, cy = bez(P0, P1, P2, 0.5)
-          cw, ch = 64, 25
-          x0, y0 = cx - cw / 2, cy - ch / 2
-          gw, gh = int(cw * K), int(ch * K)
-          grad = Image.new("RGBA", (gw, gh))
-          gp = grad.load()
-          stops = [(0.0, (246, 250, 253)), (0.42, (180, 192, 206)), (0.58, (132, 146, 164)), (1.0, (226, 234, 242))]
-
-
-          def lerp(a, b, t):
-              return tuple(int(a[i] + (b[i] - a[i]) * t) for i in range(3))
-
-
-          for yy in range(gh):
-              t = yy / max(1, gh - 1)
-              for j in range(len(stops) - 1):
-                  if stops[j][0] <= t <= stops[j + 1][0]:
-                      u = (t - stops[j][0]) / (stops[j + 1][0] - stops[j][0])
-                      col = lerp(stops[j][1], stops[j + 1][1], u)
-                      break
-              for xx in range(gw):
-                  gp[xx, yy] = col + (255,)
-          mask = Image.new("L", (gw, gh), 0)
-          ImageDraw.Draw(mask).rounded_rectangle((0, 0, gw - 1, gh - 1), radius=gh // 2, fill=255)
-          d.rounded_rectangle((x0 * K, (y0 + 1.5) * K, (x0 + cw) * K, (y0 + ch + 1.5) * K),
-                              radius=ch * K / 2, fill=SHADOW)
-          im.paste(grad, (int(x0 * K), int(y0 * K)), mask)
-          d.rounded_rectangle((x0 * K, y0 * K, (x0 + cw) * K, (y0 + ch) * K),
-                              radius=ch * K / 2, outline=WHITE, width=int(1.8 * K))
-          dot(cx - 17, cy, 7.5, (14, 44, 104, 255))
-          dot(cx - 17, cy - 1.8, 3.2, (120, 200, 235, 255))
-          d.rounded_rectangle(((cx - 2) * K, (cy - 1.2) * K, (cx + 24) * K, (cy + 1.2) * K),
-                              radius=1.2 * K, fill=(90, 106, 126, 255))
-
-          # ---- speaker symbol ----------------------------------------------------------
-          sx, sy = 216, 232
-          d.rounded_rectangle(((sx - 24) * K, (sy - 8) * K, (sx - 13) * K, (sy + 8) * K), radius=2 * K, fill=WHITE)
-          d.polygon([((sx - 14) * K, (sy - 8) * K), ((sx - 1) * K, (sy - 19) * K),
-                     ((sx - 1) * K, (sy + 19) * K), ((sx - 14) * K, (sy + 8) * K)], fill=WHITE)
-          stroke(arc_pts(sx + 1, sy, 10, 11, -45, 45), 3.6, WHITE)
-          stroke(arc_pts(sx + 1, sy, 19, 20, -45, 45), 3.6, (255, 255, 255, 215))
-
-          # ---- "RVS" lettering: geometric, light, wide-tracked (no default font) -------
-          def letters(dx, dy, color, w):
-              # R
-              r0 = 169 + dx
-              stroke([(r0, 272 + dy), (r0, 310 + dy)], w, color)
-              stroke([(r0, 272 + dy), (r0 + 11, 272 + dy)], w, color)
-              stroke(arc_pts(r0 + 11, 283.5 + dy, 11, 11.5, -90, 90), w, color)
-              stroke([(r0 + 11, 295 + dy), (r0, 295 + dy)], w, color)
-              stroke([(r0 + 9, 295 + dy), (r0 + 22, 310 + dy)], w, color)
-              # V
-              v0 = 203 + dx
-              stroke([(v0, 272 + dy), (v0 + 13, 310 + dy), (v0 + 26, 272 + dy)], w, color)
-              # S
-              s0 = 252 + dx
-              stroke(arc_pts(s0, 281 + dy, 10.5, 9, -35, -270), w, color)
-              stroke(arc_pts(s0, 301 + dy, 10.5, 9, -90, 145), w, color)
-
-
-          letters(1.2, 1.8, SHADOW, 5.4)
-          letters(0, 0, WHITE, 5.4)
-
-          im = im.resize((432, 432), Image.LANCZOS)
-          im.save(OUT)
-          print("saved", OUT)
-          RVS_EOF
-          python3 rvs_icon.py app/src/main/res/drawable-nodpi/rvs_icon.png
-          rm -f rvs_icon.py
-
-      - name: Build debug APK
-        run: gradle assembleDebug --no-daemon
-
-      - name: Verify APK
-        run: test -s app/build/outputs/apk/debug/app-debug.apk
-
-      - name: Upload RVS APK
+          wget -q https://services.gradle.org/distributions/gradle-8.7-bin.zip -P /tmp
+          unzip -q /tmp/gradle-8.7-bin.zip -d /tmp
+          echo "/tmp/gradle-8.7/bin" >> $GITHUB_PATH
+      - name: Build Debug APK
+        run: gradle assembleDebug --stacktrace
+      - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: RVS-debug-apk
           path: app/build/outputs/apk/debug/app-debug.apk
-          if-no-files-found: error
+```
+
+#### `app/build.gradle.kts`
+```kotlin
+plugins {
+    id("com.android.application")
+    id("org.jetbrains.kotlin.android")
+}
+android {
+    namespace = "com.rvs.app"
+    compileSdk = 34
+    defaultConfig {
+        applicationId = "com.rvs.app"
+        minSdk = 26
+        targetSdk = 34
+        versionCode = 1
+        versionName = "1.0"
+    }
+    buildTypes {
+        release {
+            isMinifyEnabled = false
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+        }
+    }
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+    kotlinOptions { jvmTarget = "17" }
+    buildFeatures { compose = true }
+    composeOptions { kotlinCompilerExtensionVersion = "1.5.14" }
+}
+dependencies {
+    implementation("androidx.core:core-ktx:1.13.1")
+    implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.4")
+    implementation("androidx.activity:activity-compose:1.9.2")
+    implementation(platform("androidx.compose:compose-bom:2024.06.00"))
+    implementation("androidx.compose.ui:ui")
+    implementation("androidx.compose.ui:ui-graphics")
+    implementation("androidx.compose.ui:ui-tooling-preview")
+    implementation("androidx.compose.material3:material3")
+    implementation("androidx.compose.foundation:foundation")
+}
+```
+
+#### `app/proguard-rules.pro`
+```
+# খালি রাখা হয়েছে
+```
+
+#### `app/src/main/AndroidManifest.xml`
+```xml
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <uses-permission android:name="android.permission.VIBRATE" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <application
+        android:allowBackup="true"
+        android:icon="@mipmap/ic_launcher"
+        android:label="RVS"
+        android:roundIcon="@mipmap/ic_launcher_round"
+        android:supportsRtl="true"
+        android:theme="@style/Theme.RVS">
+        <activity
+            android:name=".MainActivity"
+            android:exported="true"
+            android:theme="@style/Theme.RVS">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+        <service
+            android:name=".RvsAccessibilityService"
+            android:exported="false"
+            android:label="RVS Edge Gesture"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.accessibilityservice"
+                android:resource="@xml/accessibility_service_config" />
+        </service>
+        <receiver
+            android:name=".BootReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
+        <receiver
+            android:name=".RvsActionReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.rvs.app.ACTION_TOGGLE_PAUSE" />
+            </intent-filter>
+        </receiver>
+    </application>
+</manifest>
+```
+
+#### `app/src/main/res/xml/accessibility_service_config.xml`
+```xml
+<?xml version="1.0" encoding="utf-8"?>
+<accessibility-service xmlns:android="http://schemas.android.com/apk/res/android"
+    android:description="@string/accessibility_desc"
+    android:accessibilityEventTypes="typeWindowStateChanged"
+    android:accessibilityFeedbackType="feedbackGeneric"
+    android:canRetrieveWindowContent="false"
+    android:feedbackType="feedbackGeneric"
+    android:flags="flagDefault"
+    android:notificationTimeout="100" />
+```
+
+#### `app/src/main/res/values/strings.xml`
+```xml
+<resources>
+    <string name="app_name">RVS</string>
+    <string name="accessibility_desc">RVS Edge Gesture - স্ক্রিনের পাশ থেকে Swipe করে সিস্টেম ভলিউম নিয়ন্ত্রণ</string>
+    <string name="notification_channel">RVS Notification</string>
+</resources>
+```
+
+#### `app/src/main/res/values/themes.xml`
+```xml
+<resources>
+    <style name="Theme.RVS" parent="android:Theme.Material.NoActionBar">
+        <item name="android:statusBarColor">#0B1220</item>
+        <item name="android:navigationBarColor">#0B1220</item>
+        <item name="android:windowBackground">#0B1220</item>
+    </style>
+</resources>
+```
+
+#### `app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml`
+```xml
+<?xml version="1.0" encoding="utf-8"?>
+<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+    <background android:drawable="@drawable/ic_launcher_background"/>
+    <foreground android:drawable="@drawable/ic_launcher_foreground"/>
+</adaptive-icon>
+```
+
+#### `app/src/main/res/mipmap-anydpi-v26/ic_launcher_round.xml`
+```xml
+<?xml version="1.0" encoding="utf-8"?>
+<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+    <background android:drawable="@drawable/ic_launcher_background"/>
+    <foreground android:drawable="@drawable/ic_launcher_foreground"/>
+</adaptive-icon>
+```
+
+#### `app/src/main/res/drawable/ic_launcher_background.xml`
+```xml
+<?xml version="1.0" encoding="utf-8"?>
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+    <gradient android:startColor="#0D47A1" android:endColor="#00E5FF" android:angle="315"/>
+    <corners android:radius="24dp"/>
+</shape>
+```
+
+#### `app/src/main/res/drawable/ic_launcher_foreground.xml`
+```xml
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <path android:fillColor="#FFFFFF" android:pathData="M18,52 Q54,28 86,48 L78,40 L82,58 L64,52 Z" android:strokeColor="#FFFFFF" android:strokeWidth="4" android:strokeLineCap="round"/>
+    <path android:fillColor="#E0E0E0" android:pathData="M62,34 h10 v36 h-10 z" android:strokeColor="#90A4AE" android:strokeWidth="2"/>
+    <path android:fillColor="#FFFFFF" android:pathData="M58,48 h18 v6 h-18 z"/>
+    <path android:fillColor="#FFFFFF" android:pathData="M22,76 h8 l10,-10 v20 l-10,-10 h-8 z"/>
+    <path android:fillColor="#FFFFFF" android:pathData="M46,70 a10,10 0 0 1 0,12" android:strokeColor="#FFFFFF" android:strokeWidth="3" android:strokeLineCap="round"/>
+    <path android:fillColor="#FFFFFF" android:pathData="M38,96 h6 v-8 h-6 z M44,88 h5 l4,4 -4,4 h-5 z"/>
+    <path android:fillColor="#FFFFFF" android:pathData="M56,88 h5 l5,8 h-5 z M61,88 l5,8 h-5 z"/>
+    <path android:fillColor="#FFFFFF" android:pathData="M72,88 h10 v3 h-7 v2 h6 v3 h-6 v2 h7 v3 h-10 z"/>
+</vector>
+```
+
+#### `app/src/main/java/com/rvs/app/SettingsRepository.kt`
+```kotlin
+package com.rvs.app
+import android.content.Context
+import android.content.SharedPreferences
+class SettingsRepository(context: Context) {
+    private val prefs: SharedPreferences = context.getSharedPreferences("rvs_settings", Context.MODE_PRIVATE)
+    fun registerListener(l: SharedPreferences.OnSharedPreferenceChangeListener) { prefs.registerOnSharedPreferenceChangeListener(l) }
+    fun unregisterListener(l: SharedPreferences.OnSharedPreferenceChangeListener) { prefs.unregisterOnSharedPreferenceChangeListener(l) }
+    var side: String get() = prefs.getString("side", "LEFT") ?: "LEFT"; set(v) = prefs.edit().putString("side", v).apply()
+    var positionPercent: Int get() = prefs.getInt("position_percent", 50); set(v) = prefs.edit().putInt("position_percent", v).apply()
+    var heightDp: Int get() = prefs.getInt("height_dp", 240); set(v) = prefs.edit().putInt("height_dp", v).apply()
+    var widthDp: Int get() = prefs.getInt("width_dp", 24); set(v) = prefs.edit().putInt("width_dp", v).apply()
+    var swipeRight: Boolean get() = prefs.getBoolean("swipe_right", true); set(v) = prefs.edit().putBoolean("swipe_right", v).apply()
+    var swipeLeft: Boolean get() = prefs.getBoolean("swipe_left", true); set(v) = prefs.edit().putBoolean("swipe_left", v).apply()
+    var sensitivity: Int get() = prefs.getInt("sensitivity", 2); set(v) = prefs.edit().putInt("sensitivity", v).apply()
+    var haptic: Boolean get() = prefs.getBoolean("haptic", true); set(v) = prefs.edit().putBoolean("haptic", v).apply()
+    var pocketProtection: Boolean get() = prefs.getBoolean("pocket", true); set(v) = prefs.edit().putBoolean("pocket", v).apply()
+    var lockGesture: Boolean get() = prefs.getBoolean("lock_gesture", true); set(v) = prefs.edit().putBoolean("lock_gesture", v).apply()
+    var unlockGesture: Boolean get() = prefs.getBoolean("unlock_gesture", true); set(v) = prefs.edit().putBoolean("unlock_gesture", v).apply()
+    var autoStart: Boolean get() = prefs.getBoolean("auto_start", true); set(v) = prefs.edit().putBoolean("auto_start", v).apply()
+    var autoRecovery: Boolean get() = prefs.getBoolean("auto_recovery", true); set(v) = prefs.edit().putBoolean("auto_recovery", v).apply()
+    var notificationEnabled: Boolean get() = prefs.getBoolean("notification_enabled", true); set(v) = prefs.edit().putBoolean("notification_enabled", v).apply()
+    var paused: Boolean get() = prefs.getBoolean("paused", false); set(v) = prefs.edit().putBoolean("paused", v).apply()
+    fun resetDefaults() { prefs.edit().clear().apply() }
+}
+```
+
+#### `app/src/main/java/com/rvs/app/NotificationHelper.kt`
+```kotlin
+package com.rvs.app
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import android.os.Build
+import androidx.core.app.NotificationCompat
+object NotificationHelper {
+    const val CHANNEL_ID = "rvs_channel"
+    const val NOTIFICATION_ID = 1001
+    fun show(context: Context) {
+        val repo = SettingsRepository(context)
+        if (!repo.notificationEnabled) { cancel(context); return }
+        val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            nm.createNotificationChannel(NotificationChannel(CHANNEL_ID, "RVS", NotificationManager.IMPORTANCE_LOW))
+        }
+        val paused = repo.paused
+        val title = if (paused) "RVS - বন্ধ (Pause)" else "RVS - চালু আছে"
+        val text = if (paused) "Edge Gesture বন্ধ আছে। চালু করতে নিচের বাটনে চাপ দিন।" else "পাশ থেকে Swipe করে ভলিউম নিয়ন্ত্রণ করুন।"
+        val toggleIntent = Intent(context, RvsActionReceiver::class.java).apply { action = RvsActionReceiver.ACTION_TOGGLE_PAUSE }
+        val togglePending = PendingIntent.getBroadcast(context, 0, toggleIntent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        val toggleLabel = if (paused) "চালু করুন" else "বন্ধ করুন"
+        val settingsIntent = Intent(context, MainActivity::class.java)
+        val settingsPending = PendingIntent.getActivity(context, 1, settingsIntent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        val notification = NotificationCompat.Builder(context, CHANNEL_ID)
+            .setSmallIcon(android.R.drawable.ic_dialog_info)
+            .setContentTitle(title)
+            .setContentText(text)
+            .setPriority(NotificationCompat.PRIORITY_LOW)
+            .setOngoing(true)
+            .setContentIntent(settingsPending)
+            .addAction(android.R.drawable.ic_menu_send, toggleLabel, togglePending)
+            .addAction(android.R.drawable.ic_menu_preferences, "সেটিংস", settingsPending)
+            .build()
+        nm.notify(NOTIFICATION_ID, notification)
+    }
+    fun cancel(context: Context) {
+        val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        nm.cancel(NOTIFICATION_ID)
+    }
+}
+```
+
+#### `app/src/main/java/com/rvs/app/RvsActionReceiver.kt`
+```kotlin
+package com.rvs.app
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+class RvsActionReceiver : BroadcastReceiver() {
+    companion object { const val ACTION_TOGGLE_PAUSE = "com.rvs.app.ACTION_TOGGLE_PAUSE" }
+    override fun onReceive(context: Context, intent: Intent?) {
+        if (intent?.action == ACTION_TOGGLE_PAUSE) {
+            val repo = SettingsRepository(context)
+            repo.paused = !repo.paused
+            NotificationHelper.show(context)
+        }
+    }
+}
+```
+
+#### `app/src/main/java/com/rvs/app/BootReceiver.kt`
+```kotlin
+package com.rvs.app
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.provider.Settings
+class BootReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent?) {
+        val repo = SettingsRepository(context)
+        if (!repo.autoStart) return
+        NotificationHelper.show(context)
+    }
+    companion object {
+        fun isAccessibilityEnabled(context: Context): Boolean {
+            val expected = context.packageName + "/" + RvsAccessibilityService::class.java.canonicalName
+            val enabled = Settings.Secure.getString(context.contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES)
+            return enabled != null && enabled.contains(expected)
+        }
+    }
+}
+```
+
+#### `app/src/main/java/com/rvs/app/RvsAccessibilityService.kt`
+```kotlin
+package com.rvs.app
+import android.accessibilityservice.AccessibilityService
+import android.animation.ValueAnimator
+import android.content.Context
+import android.content.SharedPreferences
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.PixelFormat
+import android.graphics.RectF
+import android.hardware.Sensor
+import android.hardware.SensorEvent
+import android.hardware.SensorEventListener
+import android.hardware.SensorManager
+import android.media.AudioManager
+import android.os.Build
+import android.view.Gravity
+import android.view.MotionEvent
+import android.view.View
+import android.view.WindowManager
+import android.view.accessibility.AccessibilityEvent
+class RvsAccessibilityService : AccessibilityService() {
+    private lateinit var repo: SettingsRepository
+    private lateinit var windowManager: WindowManager
+    private lateinit var audioManager: AudioManager
+    private var overlayView: EdgeZoneView? = null
+    private var overlayParams: WindowManager.LayoutParams? = null
+    private var sensorManager: SensorManager? = null
+    private var proximitySensor: Sensor? = null
+    private var proximityNear = false
+    private val sensorListener = object : SensorEventListener {
+        override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {}
+        override fun onSensorChanged(event: SensorEvent?) {
+            if (event != null && event.sensor.type == Sensor.TYPE_PROXIMITY) { proximityNear = event.values[0] < 5f }
+        }
+    }
+    private val prefsListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+        when (key) {
+            "paused" -> { if (repo.paused) removeOverlay() else createOverlay(); NotificationHelper.show(this) }
+            "notification_enabled" -> { if (repo.notificationEnabled) NotificationHelper.show(this) else NotificationHelper.cancel(this) }
+            "pocket" -> updateProximityRegistration()
+            else -> { if (overlayView != null) updateOverlay() else if (repo.autoRecovery && !repo.paused) createOverlay() }
+        }
+    }
+    override fun onServiceConnected() {
+        super.onServiceConnected()
+        repo = SettingsRepository(this)
+        windowManager = getSystemService(Context.WINDOW_SERVICE) as WindowManager
+        audioManager = getSystemService(Context.AUDIO_SERVICE) as AudioManager
+        sensorManager = getSystemService(Context.SENSOR_SERVICE) as SensorManager
+        proximitySensor = sensorManager?.getDefaultSensor(Sensor.TYPE_PROXIMITY)
+        repo.registerListener(prefsListener)
+        updateProximityRegistration()
+        if (!repo.paused) createOverlay()
+        if (repo.notificationEnabled) NotificationHelper.show(this)
+    }
+    override fun onAccessibilityEvent(event: AccessibilityEvent?) {}
+    override fun onInterrupt() {}
+    override fun onDestroy() {
+        super.onDestroy()
+        removeOverlay()
+        try { repo.unregisterListener(prefsListener) } catch (e: Exception) {}
+        sensorManager?.unregisterListener(sensorListener)
+    }
+    private fun updateProximityRegistration() {
+        if (repo.pocketProtection && proximitySensor != null) {
+            sensorManager?.registerListener(sensorListener, proximitySensor, SensorManager.SENSOR_DELAY_NORMAL)
+        } else { sensorManager?.unregisterListener(sensorListener); proximityNear = false }
+    }
+    private fun dpToPx(dp: Int): Int { return (dp * resources.displayMetrics.density).toInt() }
+    private fun calculateY(zoneHeightPx: Int): Int {
+        val screenHeight = resources.displayMetrics.heightPixels
+        val maxY = (screenHeight - zoneHeightPx).coerceAtLeast(0)
+        val percent = repo.positionPercent.coerceIn(0, 100)
+        return (maxY * (100 - percent) / 100f).toInt()
+    }
+    private fun createOverlay() {
+        if (overlayView != null) return
+        val widthPx = dpToPx(repo.widthDp)
+        val heightPx = dpToPx(repo.heightDp)
+        val isLeft = repo.side == "LEFT"
+        val params = WindowManager.LayoutParams(
+            widthPx, heightPx,
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY else WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
+            PixelFormat.TRANSLUCENT
+        )
+        params.gravity = if (isLeft) Gravity.TOP or Gravity.START else Gravity.TOP or Gravity.END
+        params.y = calculateY(heightPx)
+        params.x = 0
+        val view = EdgeZoneView(this)
+        overlayView = view
+        overlayParams = params
+        try { windowManager.addView(view, params) } catch (e: Exception) { overlayView = null }
+    }
+    private fun updateOverlay() {
+        val view = overlayView ?: return
+        val params = overlayParams ?: return
+        val widthPx = dpToPx(repo.widthDp)
+        val heightPx = dpToPx(repo.heightDp)
+        val isLeft = repo.side == "LEFT"
+        params.width = widthPx
+        params.height = heightPx
+        params.gravity = if (isLeft) Gravity.TOP or Gravity.START else Gravity.TOP or Gravity.END
+        params.y = calculateY(heightPx)
+        try { windowManager.updateViewLayout(view, params) } catch (e: Exception) {}
+    }
+    private fun removeOverlay() {
+        val view = overlayView ?: return
+        try { windowManager.removeView(view) } catch (e: Exception) {}
+        overlayView = null
+        overlayParams = null
+    }
+    inner class EdgeZoneView(context: Context) : View(context) {
+        private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+        private var glowAlpha = 0f
+        private var glowAnimator: ValueAnimator? = null
+        private var startX = 0f
+        private var startY = 0f
+        private var lastSteps = 0
+        private var swipeStarted = false
+        private var down = false
+        init { paint.color = Color.CYAN; paint.alpha = 0 }
+        private fun animateGlow(to: Float, duration: Long) {
+            glowAnimator?.cancel()
+            glowAnimator = ValueAnimator.ofFloat(glowAlpha, to)
+            glowAnimator?.duration = duration
+            glowAnimator?.addUpdateListener {
+                glowAlpha = it.animatedValue as Float
+                paint.alpha = (glowAlpha * 180).toInt()
+                invalidate()
+            }
+            glowAnimator?.start()
+        }
+        override fun onDraw(canvas: Canvas) {
+            super.onDraw(canvas)
+            if (glowAlpha <= 0.01f) return
+            val rect = RectF(0f, 0f, width.toFloat(), height.toFloat())
+            paint.setShadowLayer(24f, 0f, 0f, Color.CYAN)
+            canvas.drawRoundRect(rect, 16f, 16f, paint)
+            paint.clearShadowLayer()
+        }
+        override fun onTouchEvent(event: MotionEvent): Boolean {
+            if (repo.paused) return false
+            val km = getSystemService(Context.KEYGUARD_SERVICE) as android.app.KeyguardManager
+            val isLocked = km.isKeyguardLocked || (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP && km.isDeviceLocked)
+            if (isLocked && !repo.lockGesture) return false
+            if (!isLocked && !repo.unlockGesture) return false
+            if (repo.pocketProtection && proximityNear) return false
+            when (event.action) {
+                MotionEvent.ACTION_DOWN -> {
+                    down = true; swipeStarted = false; startX = event.x; startY = event.y; lastSteps = 0
+                    animateGlow(0.35f, 120); return true
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    if (!down) return false
+                    val dx = event.x - startX
+                    val dy = event.y - startY
+                    val thresholdPx = dpToPx(24)
+                    if (!swipeStarted) {
+                        val isLeft = repo.side == "LEFT"
+                        if (isLeft && dx > thresholdPx && repo.swipeRight) startGesture()
+                        else if (!isLeft && dx < -thresholdPx && repo.swipeLeft) startGesture()
+                    }
+                    if (swipeStarted) {
+                        val pxPerStep = when (repo.sensitivity) { 1 -> dpToPx(48); 3 -> dpToPx(14); else -> dpToPx(28) }
+                        val steps = ((-dy) / pxPerStep).toInt()
+                        val diff = steps - lastSteps
+                        if (diff > 0) { repeat(diff) { audioManager.adjustVolume(AudioManager.ADJUST_RAISE, AudioManager.FLAG_SHOW_UI) }; lastSteps = steps }
+                        else if (diff < 0) { repeat(-diff) { audioManager.adjustVolume(AudioManager.ADJUST_LOWER, AudioManager.FLAG_SHOW_UI) }; lastSteps = steps }
+                        val intensity = (0.35f + (kotlin.math.abs(dy) / dpToPx(200)).coerceIn(0f, 0.65f))
+                        paint.alpha = (intensity * 255).toInt(); glowAlpha = intensity; invalidate()
+                    }
+                    return true
+                }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    down = false; animateGlow(0f, 300); swipeStarted = false; lastSteps = 0; return true
+                }
+            }
+            return super.onTouchEvent(event)
+        }
+        private fun startGesture() {
+            swipeStarted = true
+            if (repo.haptic) performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP)
+            audioManager.adjustVolume(AudioManager.ADJUST_SAME, AudioManager.FLAG_SHOW_UI)
+            animateGlow(0.6f, 150)
+        }
+    }
+}
+```
+
+#### `app/src/main/java/com/rvs/app/MainActivity.kt`
+```kotlin
+package com.rvs.app
+import android.content.ComponentName
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
+import android.os.Bundle
+import android.provider.Settings
+import android.widget.Toast
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLifecycleOwner
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        if (Build.VERSION.SDK_INT >= 33) {
+            if (checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 100)
+            }
+        }
+        setContent { RvsApp() }
+    }
+}
+@Composable
+fun RvsApp() {
+    val context = LocalContext.current
+    val repo = remember { SettingsRepository(context) }
+    var side by remember { mutableStateOf(repo.side) }
+    var position by remember { mutableStateOf(repo.positionPercent) }
+    var height by remember { mutableStateOf(repo.heightDp) }
+    var width by remember { mutableStateOf(repo.widthDp) }
+    var swipeRight by remember { mutableStateOf(repo.swipeRight) }
+    var swipeLeft by remember { mutableStateOf(repo.swipeLeft) }
+    var sensitivity by remember { mutableStateOf(repo.sensitivity) }
+    var haptic by remember { mutableStateOf(repo.haptic) }
+    var pocket by remember { mutableStateOf(repo.pocketProtection) }
+    var lockG by remember { mutableStateOf(repo.lockGesture) }
+    var unlockG by remember { mutableStateOf(repo.unlockGesture) }
+    var autoStart by remember { mutableStateOf(repo.autoStart) }
+    var autoRecovery by remember { mutableStateOf(repo.autoRecovery) }
+    var notifEnabled by remember { mutableStateOf(repo.notificationEnabled) }
+    var paused by remember { mutableStateOf(repo.paused) }
+    var isEnabled by remember { mutableStateOf(BootReceiver.isAccessibilityEnabled(context)) }
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) { isEnabled = BootReceiver.isAccessibilityEnabled(context); paused = repo.paused }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+    val cardColor = Color(0xFF16213A)
+    val accent = Color(0xFF00E5FF)
+    MaterialTheme(colorScheme = darkColorScheme(primary = accent, secondary = Color(0xFF2979FF))) {
+        Surface(color = Color(0xFF0B1220), modifier = Modifier.fillMaxSize()) {
+            Column(modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                Column { Text("RVS", fontSize = 36.sp, color = Color.White); Text("Edge Gesture Volume Control", color = Color(0xFF90CAF9), fontSize = 14.sp) }
+                Card(shape = RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = cardColor), modifier = Modifier.fillMaxWidth()) {
+                    Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("স্ট্যাটাস", color = Color.White, fontSize = 18.sp)
+                        Text(if (isEnabled) "✅ Accessibility চালু আছে" else "❌ Accessibility বন্ধ আছে", color = if (isEnabled) Color(0xFF69F0AE) else Color(0xFFFF5252))
+                        Text(if (paused) "⏸ Gesture Pause আছে" else "▶ Gesture চালু আছে", color = Color.White)
+                        if (!isEnabled) {
+                            Button(onClick = { context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }, colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF2979FF))) { Text("Accessibility চালু করুন") }
+                        }
+                        Button(onClick = { repo.paused = !paused; paused = repo.paused; NotificationHelper.show(context) }, colors = ButtonDefaults.buttonColors(containerColor = accent)) { Text(if (paused) "চালু করুন" else "বন্ধ করুন (Pause)", color = Color.Black) }
+                        Text("নোটিফিকেশনের ভেতরেও একই চালু/বন্ধ বাটন আছে।", color = Color(0xFFB0BEC5), fontSize = 12.sp)
+                    }
+                }
+                Card(shape = RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = cardColor), modifier = Modifier.fillMaxWidth()) {
+                    Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Text("Phone Preview", color = Color.White, fontSize = 18.sp)
+                        Text("Zone-টি আঙুল দিয়ে টেনে সরান", color = Color(0xFFB0BEC5), fontSize = 12.sp)
+                        Box(modifier = Modifier.fillMaxWidth().height(360.dp).clip(RoundedCornerShape(24.dp)).background(Color(0xFF0D1B2E)).border(1.dp, Color(0xFF2979FF), RoundedCornerShape(24.dp)), contentAlignment = Alignment.Center) {
+                            Box(modifier = Modifier.width(180.dp).height(340.dp).clip(RoundedCornerShape(20.dp)).background(Color(0xFF1A2A44)).pointerInput(Unit) {
+                                detectDragGestures { change, dragAmount ->
+                                    change.consume()
+                                    position = (position - (dragAmount.y / 3).toInt()).coerceIn(0, 100)
+                                    repo.positionPercent = position
+                                }
+                            }) {
+                                val zoneW = (width * 0.45f).dp
+                                val zoneH = (height * 0.45f).dp
+                                val offsetY = ((340f - zoneH.value) * (100 - position) / 100f).dp
+                                val offsetX = if (side == "LEFT") 0.dp else (180f - zoneW.value).dp
+                                Box(modifier = Modifier.offset(x = offsetX, y = offsetY).size(width = zoneW, height = zoneH).clip(RoundedCornerShape(8.dp)).background(accent.copy(alpha = 0.75f)))
+                            }
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Button(onClick = { side = "LEFT"; repo.side = side }, colors = ButtonDefaults.buttonColors(containerColor = if (side == "LEFT") accent else Color(0xFF37474F))) { Text("বাম পাশ", color = if (side == "LEFT") Color.Black else Color.White) }
+                            Button(onClick = { side = "RIGHT"; repo.side = side }, colors = ButtonDefaults.buttonColors(containerColor = if (side == "RIGHT") accent else Color(0xFF37474F))) { Text("ডান পাশ", color = if (side == "RIGHT") Color.Black else Color.White) }
+                        }
+                    }
+                }
+                Card(shape = RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = cardColor), modifier = Modifier.fillMaxWidth()) {
+                    Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                        Text("Zone সেটিংস", color = Color.White, fontSize = 18.sp)
+                        Column { Text("Position: $position% (0% নিচে, 100% উপরে)", color = Color.White); Slider(value = position.toFloat(), onValueChange = { position = it.toInt(); repo.positionPercent = position }, valueRange = 0f..100f, colors = SliderDefaults.colors(thumbColor = accent, activeTrackColor = accent)) }
+                        Column { Text("Height: ${height}dp", color = Color.White); Slider(value = height.toFloat(), onValueChange = { height = it.toInt(); repo.heightDp = height }, valueRange = 80f..500f, colors = SliderDefaults.colors(thumbColor = accent, activeTrackColor = accent)) }
+                        Column { Text("Width: ${width}dp", color = Color.White); Slider(value = width.toFloat(), onValueChange = { width = it.toInt(); repo.widthDp = width }, valueRange = 8f..64f, colors = SliderDefaults.colors(thumbColor = accent, activeTrackColor = accent)) }
+                    }
+                }
+                Card(shape = RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = cardColor), modifier = Modifier.fillMaxWidth()) {
+                    Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("Swipe ও Sensitivity", color = Color.White, fontSize = 18.sp)
+                        ToggleRow("Swipe Right (বাম Zone থেকে ডানে)", swipeRight) { swipeRight = it; repo.swipeRight = it }
+                        ToggleRow("Swipe Left (ডান Zone থেকে বামে)", swipeLeft) { swipeLeft = it; repo.swipeLeft = it }
+                        Column {
+                            val label = when (sensitivity) { 1 -> "কম (Low)"; 3 -> "বেশি (High)"; else -> "মাঝারি (Medium)" }
+                            Text("Sensitivity: $label", color = Color.White)
+                            Slider(value = sensitivity.toFloat(), onValueChange = { sensitivity = it.toInt(); repo.sensitivity = sensitivity }, valueRange = 1f..3f, steps = 1, colors = SliderDefaults.colors(thumbColor = accent, activeTrackColor = accent))
+                        }
+                        Text("বাম Zone-এ Swipe Right, ডান Zone-এ Swipe Left কাজ করবে। দুটো OFF হলে Gesture বন্ধ।", color = Color(0xFFB0BEC5), fontSize = 12.sp)
+                    }
+                }
+                Card(shape = RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = cardColor), modifier = Modifier.fillMaxWidth()) {
+                    Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("অন্যান্য সেটিংস", color = Color.White, fontSize = 18.sp)
+                        ToggleRow("Haptic Feedback", haptic) { haptic = it; repo.haptic = it }
+                        ToggleRow("Pocket Protection", pocket) { pocket = it; repo.pocketProtection = it }
+                        ToggleRow("Lock Screen Gesture", lockG) { lockG = it; repo.lockGesture = it }
+                        ToggleRow("Unlocked Screen Gesture", unlockG) { unlockG = it; repo.unlockGesture = it }
+                        ToggleRow("Auto Start", autoStart) { autoStart = it; repo.autoStart = it }
+                        ToggleRow("Auto Recovery", autoRecovery) { autoRecovery = it; repo.autoRecovery = it }
+                        ToggleRow("Persistent Notification", notifEnabled) { notifEnabled = it; repo.notificationEnabled = it; if (it) NotificationHelper.show(context) else NotificationHelper.cancel(context) }
+                    }
+                }
+                Card(shape = RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = cardColor), modifier = Modifier.fillMaxWidth()) {
+                    Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("Xiaomi / MIUI গাইড (Mi 9T)", color = Color.White, fontSize = 18.sp)
+                        Text("1. Security > Autostart > RVS ON\n2. Battery Saver > No restrictions\n3. Recent Apps-এ RVS Lock করুন", color = Color(0xFFB0BEC5), fontSize = 13.sp)
+                        Button(onClick = {
+                            try { context.startActivity(Intent().setComponent(ComponentName("com.miui.securitycenter", "com.miui.permcenter.autostart.AutoStartManagementActivity"))) } catch (e: Exception) { Toast.makeText(context, "Autostart ম্যানুয়ালি খুলুন", Toast.LENGTH_SHORT).show() }
+                        }, colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF2979FF))) { Text("MIUI Autostart খুলুন") }
+                        Button(onClick = { repo.resetDefaults(); Toast.makeText(context, "Reset হয়েছে, অ্যাপ বন্ধ করে আবার খুলুন", Toast.LENGTH_LONG).show() }, colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF37474F))) { Text("Reset to Default") }
+                    }
+                }
+                Spacer(modifier = Modifier.height(8.dp))
+            }
+        }
+    }
+}
+@Composable
+fun ToggleRow(title: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+        Text(title, color = Color.White, modifier = Modifier.weight(1f))
+        Switch(checked = checked, onCheckedChange = onChange, colors = SwitchDefaults.colors(checkedThumbColor = Color(0xFF00E5FF), checkedTrackColor = Color(0xFF2979FF)))
+    }
+}
+```

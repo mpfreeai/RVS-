@@ -64,7 +64,7 @@ jobs:
 
           android {
               namespace 'com.rvs.volume'
-              compileSdk 35
+              compileSdk 34
 
               defaultConfig {
                   applicationId 'com.rvs.volume'
@@ -530,6 +530,7 @@ jobs:
           import android.media.AudioManager;
           import android.os.Build;
           import android.view.*;
+          import android.view.animation.DecelerateInterpolator;
           import android.view.accessibility.AccessibilityEvent;
           import android.app.KeyguardManager;
           import android.util.DisplayMetrics;
@@ -580,7 +581,10 @@ jobs:
                   }
               }
 
-              final SharedPreferences.OnSharedPreferenceChangeListener preferenceListener=(p,key)->refreshLayout();
+              final SharedPreferences.OnSharedPreferenceChangeListener preferenceListener=(p,key)->{
+                  if(KEY_KEEPALIVE.equals(key)) setKeepAlive(p.getBoolean(KEY_KEEPALIVE,true));
+                  refreshLayout();
+              };
 
               final BroadcastReceiver screenReceiver=new BroadcastReceiver() {
                   @Override public void onReceive(Context c,Intent i) {
@@ -783,6 +787,11 @@ jobs:
               @Override public boolean onUnbind(Intent intent) {
                   boolean recover=prefs!=null&&prefs.getBoolean(KEY_AUTORECOVERY,true);
                   return recover || super.onUnbind(intent);
+              }
+
+              @Override public void onRebind(Intent intent) {
+                  super.onRebind(intent);
+                  refreshLayout();
               }
 
               @Override public void onConfigurationChanged(Configuration c) {
